@@ -517,6 +517,7 @@ function getSourceBadgeHTML(source, id) {
   if (!s && id) {
     const sid = String(id).toLowerCase();
     if (sid.startsWith('apple_') || sid.startsWith('apple')) s = 'apple';
+    else if (sid.startsWith('spotify_') || sid.startsWith('spotify')) s = 'spotify';
     else if (sid.startsWith('dz_') || sid.startsWith('deezer')) s = 'deezer';
     else if (sid.startsWith('sc_') || sid.startsWith('soundcloud')) s = 'soundcloud';
     else if (sid.startsWith('td_') || sid.startsWith('tidal')) s = 'tidal';
@@ -527,6 +528,9 @@ function getSourceBadgeHTML(source, id) {
   if (s === 'apple' || s === 'applemusic' || s.startsWith('apple_')) {
     label = 'Apple Music';
     badgeClass = 'apple';
+  } else if (s === 'spotify' || s.startsWith('spotify_')) {
+    label = 'Spotify';
+    badgeClass = 'spotify';
   } else if (s === 'deezer' || s === 'dz' || s.startsWith('dz_')) {
     label = 'Deezer';
     badgeClass = 'deezer';
@@ -1192,7 +1196,7 @@ async function showArtistPage(artistName, pushHistory = true, resetFilters = tru
   }
 
   if (dom.artistHeroName) dom.artistHeroName.textContent = artistName;
-  if (dom.artistHeroSubtitle) dom.artistHeroSubtitle.textContent = 'Multi-Library Catalog • Apple Music, TIDAL, Deezer, SoundCloud & Audius';
+  if (dom.artistHeroSubtitle) dom.artistHeroSubtitle.textContent = 'Multi-Library Catalog • Apple Music, Spotify, TIDAL, Deezer, SoundCloud & Audius';
 
   // If author card photo is available, set it immediately!
   if (initialAvatar && dom.artistAvatarImg) {
@@ -3445,6 +3449,9 @@ function openShareModal(track) {
   if (src === 'apple') {
     const appleId = track.appleId || String(track.id).replace('apple_', '');
     origUrl = track.permalinkUrl || track.originalUrl || `https://music.apple.com/us/song/${encodeURIComponent(appleId)}`;
+  } else if (src === 'spotify') {
+    const spotifyId = track.spotifyId || track.rawId || String(track.id).replace('spotify_', '');
+    origUrl = track.permalinkUrl || track.originalUrl || `https://open.spotify.com/track/${encodeURIComponent(spotifyId)}`;
   } else if (src === 'tidal') {
     const tidalId = track.tidalId || track.id.replace('tidal-', '');
     origUrl = track.permalinkUrl || track.originalUrl || `https://listen.tidal.com/track/${encodeURIComponent(tidalId)}`;

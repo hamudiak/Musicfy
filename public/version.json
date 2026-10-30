@@ -1,10 +1,10 @@
 {
-  "versionCode": 27,
-  "versionName": "1.0.26",
+  "versionCode": 28,
+  "versionName": "1.0.28",
   "apkUrl": "https://musicfyapp.live/musicfy.apk",
   "title": "New Update Available",
-  "message": "Musicfy v1.0.26: Looping Video Texture & Surface Rendering Fix, Hardware-Accelerated Seamless Transitions, and Version 27 Update.",
-  "releaseNotes": "• Looping Video Black Screen Fix: Resolved issue where tapping the spinning vinyl disc showed a black frame. Now guarantees hardware SurfaceTexture allocation before crossfading into playback.\n• Seamless Zero-Flicker Crossfade: The spinning album vinyl remains smoothly visible at 100% opacity until the first decoded video frame renders, eliminating blank gaps and black flashes.\n• Looping Video Setting Toggle: Switch located in Info (i) dialog defaults to OFF, cleanly persisting across dialog closes and app restarts.\n• Strictly Bounded 9:16 Canvas Stage: Auto-scaled matrix rendering maintains natural aspect ratios without distortion.\n• Global Cloudflare Domain: Fully routed through https://musicfyapp.live.",
-  "apkSize": 7775301,
-  "publishedAt": 1793349150000
+  "message": "Musicfy v1.0.28: 6-Library Multi-Catalog Integration (Apple Music, Spotify, TIDAL, Deezer, SoundCloud, Audius) with Zero-Auth Web Pathfinder Engine.",
+  "releaseNotes": "• 6th Music Library Added (Spotify): Seamlessly search and stream millions of tracks across official Spotify catalogs alongside Apple Music, TIDAL, Deezer, SoundCloud, and Audius.\n• Zero-Auth Web Pathfinder GraphQL: Blazing-fast catalog resolution directly from official endpoints with zero user login, zero credentials, and 100% free unlimited listening.\n• Dynamic Multi-Library Filters: Instantly toggle between All Libraries, Apple Music, Spotify, TIDAL, Deezer, SoundCloud, and Audius on Web and Android APK.\n• Synced In-App APK Updates: Single-click direct download always provides the latest release.",
+  "apkSize": 7576946,
+  "publishedAt": 1793402830000
 }

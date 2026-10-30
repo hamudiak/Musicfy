@@ -52,6 +52,8 @@ app.use((req, res, next) => {
         req.url = '/api/deezer-stream' + query;
       } else if (req.url.includes('apple-stream') || req.url.includes('apple_stream')) {
         req.url = '/api/apple-stream' + query;
+      } else if (req.url.includes('spotify-stream') || req.url.includes('spotify_stream')) {
+        req.url = '/api/spotify-stream' + query;
       } else if (req.url.includes('download-apk') || req.url.includes('/apk')) {
         req.url = '/api/download-apk' + query;
       } else if (req.url.includes('app-version')) {
@@ -67,6 +69,7 @@ app.use((req, res, next) => {
     req.url.startsWith('/tidal-stream') ||
     req.url.startsWith('/deezer-stream') ||
     req.url.startsWith('/apple-stream') ||
+    req.url.startsWith('/spotify-stream') ||
     req.url.startsWith('/audius-stream') ||
     req.url.startsWith('/yt-stream') ||
     req.url.startsWith('/version') ||
@@ -273,6 +276,240 @@ function formatAppleTrack(t) {
   };
 }
 
+// Helper to format Spotify track items
+function formatSpotifyTrack(t) {
+  if (!t || !t.id) return null;
+  const durationMs = t.duration_ms || t.duration || 0;
+  const images = t.album?.images || t.images || [];
+  const artwork = images[0]?.url || t.artwork || '';
+  const artworkSmall = images[images.length - 1]?.url || t.artworkSmall || artwork;
+  const artistName = (t.artists || []).map(a => a.name).join(', ') || t.artist || 'Spotify Artist';
+  const preview = t.preview_url || t.previewUrl || '';
+  const previewParam = preview ? `&preview=${encodeURIComponent(preview)}` : '';
+  const streamUrl = `/api/spotify-stream?id=${t.id}&title=${encodeURIComponent(t.name || t.title || '')}&artist=${encodeURIComponent(artistName)}${previewParam}`;
+
+  return {
+    id: `spotify_${t.id}`,
+    rawId: t.id,
+    spotifyId: t.id,
+    rawUrl: t.external_urls?.spotify || `https://open.spotify.com/track/${t.id}`,
+    title: t.name || t.title || 'Unknown Track',
+    artist: artistName,
+    album: t.album?.name || t.album || 'Spotify Release',
+    artwork,
+    artworkSmall,
+    streamUrl,
+    previewUrl: preview || streamUrl,
+    duration: durationMs,
+    genre: 'Spotify Hits',
+    releaseDate: t.album?.release_date || t.releaseDate || new Date().toISOString(),
+    isFullLength: true,
+    source: 'spotify',
+    audioQuality: 'HQ'
+  };
+}
+
+let spotifyToken = null;
+let spotifyTokenExpiry = 0;
+
+async function getSpotifyToken() {
+  if (spotifyToken && Date.now() < spotifyTokenExpiry) return spotifyToken;
+  const clientId = process.env.SPOTIFY_CLIENT_ID;
+  const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
+  if (!clientId || !clientSecret) return null;
+  try {
+    const res = await fetch('https://accounts.spotify.com/api/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Authorization': 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64')
+      },
+      body: 'grant_type=client_credentials',
+      signal: AbortSignal.timeout(4000)
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    spotifyToken = data.access_token;
+    spotifyTokenExpiry = Date.now() + (data.expires_in - 60) * 1000;
+    return spotifyToken;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Anonymous Spotify Access Token bootstrapped from public embed pages (Zero-Auth / Zero-Cost)
+let spotifyAnonymousToken = null;
+let spotifyAnonymousExpiry = 0;
+
+async function getSpotifyAnonymousToken() {
+  if (spotifyAnonymousToken && Date.now() < spotifyAnonymousExpiry - 60000) {
+    return spotifyAnonymousToken;
+  }
+  try {
+    const embedRes = await fetch('https://open.spotify.com/embed/track/4uLU6hMCjMI75M1A2tKUQC', {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36' },
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!embedRes.ok) return null;
+    const html = await embedRes.text();
+    const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    if (!m) return null;
+    const nextData = JSON.parse(m[1]);
+    const session = nextData.props?.pageProps?.state?.settings?.session;
+    if (session && session.accessToken) {
+      spotifyAnonymousToken = session.accessToken;
+      spotifyAnonymousExpiry = session.accessTokenExpirationTimestampMs || (Date.now() + 3600000);
+      return spotifyAnonymousToken;
+    }
+  } catch (e) {
+    console.warn('Failed to bootstrap Spotify anonymous token:', e.message);
+  }
+  return null;
+}
+
+// Scrapes Spotify embed track metadata without credentials
+async function fetchSpotifyEmbedTrack(id) {
+  try {
+    const url = `https://open.spotify.com/embed/track/${id}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    if (!m) return null;
+    const json = JSON.parse(m[1]);
+    const entity = json.props?.pageProps?.state?.data?.entity;
+    if (!entity || !entity.name) return null;
+
+    const images = entity.visualIdentity?.image || [];
+    const artwork = images[images.length - 1]?.url || '';
+    const artworkSmall = images[0]?.url || artwork;
+    const artist = (entity.artists || []).map(a => a.name).join(', ') || 'Spotify Artist';
+    const previewUrl = entity.audioPreview?.url || '';
+    const previewParam = previewUrl ? `&preview=${encodeURIComponent(previewUrl)}` : '';
+
+    return {
+      id: `spotify_${entity.id}`,
+      rawId: entity.id,
+      spotifyId: entity.id,
+      rawUrl: `https://open.spotify.com/track/${entity.id}`,
+      title: entity.title || entity.name,
+      artist,
+      album: 'Spotify Release',
+      artwork,
+      artworkSmall,
+      streamUrl: `/api/spotify-stream?id=${entity.id}&title=${encodeURIComponent(entity.title || entity.name)}&artist=${encodeURIComponent(artist)}${previewParam}`,
+      previewUrl: previewUrl || undefined,
+      duration: entity.duration || 0,
+      genre: 'Spotify Hits',
+      releaseDate: entity.releaseDate?.isoString || new Date().toISOString(),
+      isFullLength: true,
+      source: 'spotify',
+      audioQuality: 'HQ'
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+// High-Performance Spotify Search: Official Client Credentials OR Public Pathfinder GraphQL
+async function searchSpotify(query, limit = 15) {
+  if (!query || !query.trim()) return [];
+
+  // Engine 1: Official Client Credentials if configured
+  const token = await getSpotifyToken();
+  if (token) {
+    try {
+      const sUrl = `https://api.spotify.com/v1/search?q=${encodeURIComponent(query)}&type=track&limit=${limit}`;
+      const res = await fetch(sUrl, {
+        headers: { 'Authorization': `Bearer ${token}` },
+        signal: AbortSignal.timeout(4500)
+      });
+      if (res.ok) {
+        const json = await res.json();
+        return (json.tracks?.items || []).map(formatSpotifyTrack).filter(Boolean);
+      }
+    } catch (e) {}
+  }
+
+  // Engine 2: Spotify Web Player Pathfinder GraphQL (Zero-Auth, 0 Credentials, 0 Cost)
+  try {
+    const anonToken = await getSpotifyAnonymousToken();
+    if (anonToken) {
+      const variables = {
+        searchTerm: query,
+        offset: 0,
+        limit: Math.min(limit, 30),
+        numberOfTopResults: 5,
+        includeAudiobooks: false,
+        includePreReleases: true,
+        includeAlbumPreReleases: false,
+        includeAuthors: false,
+        includeEpisodeContentRatingsV2: false
+      };
+      const extensions = {
+        persistedQuery: {
+          version: 1,
+          sha256Hash: 'eff59fa0a3d026b88b56fddbcf4bdfa16a186b8175a5c1a358c072e053c2e5b0'
+        }
+      };
+      const params = new URLSearchParams({
+        operationName: 'searchDesktop',
+        variables: JSON.stringify(variables),
+        extensions: JSON.stringify(extensions)
+      });
+      const url = `https://api-partner.spotify.com/pathfinder/v1/query?${params.toString()}`;
+      const res = await fetch(url, {
+        headers: {
+          'Authorization': `Bearer ${anonToken}`,
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'app-platform': 'WebPlayer'
+        },
+        signal: AbortSignal.timeout(5000)
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const rawTracks = json.data?.searchV2?.tracksV2?.items || [];
+        const formatted = rawTracks.map(item => {
+          const t = item.item?.data;
+          if (!t || !t.id) return null;
+          const artistName = (t.artists?.items || []).map(a => a.profile?.name).filter(Boolean).join(', ') || 'Spotify Artist';
+          const sources = t.albumOfTrack?.coverArt?.sources || [];
+          const artwork = sources.find(s => s.width === 640)?.url || sources[0]?.url || '';
+          const artworkSmall = sources.find(s => s.width === 64 || s.width === 300)?.url || artwork;
+          const streamUrl = `/api/spotify-stream?id=${t.id}&title=${encodeURIComponent(t.name || '')}&artist=${encodeURIComponent(artistName)}`;
+          return {
+            id: `spotify_${t.id}`,
+            rawId: t.id,
+            spotifyId: t.id,
+            rawUrl: `https://open.spotify.com/track/${t.id}`,
+            title: t.name || 'Unknown Track',
+            artist: artistName,
+            album: t.albumOfTrack?.name || 'Spotify Release',
+            artwork,
+            artworkSmall,
+            streamUrl,
+            previewUrl: streamUrl,
+            duration: t.duration?.totalMilliseconds || 0,
+            genre: 'Spotify Hits',
+            releaseDate: new Date().toISOString(),
+            isFullLength: true,
+            source: 'spotify',
+            audioQuality: 'HQ'
+          };
+        }).filter(Boolean);
+        if (formatted.length > 0) return formatted;
+      }
+    }
+  } catch (e) {
+    console.warn('Pathfinder Spotify search error:', e.message);
+  }
+
+  return [];
+}
+
 // In-memory Server-Side Cache for Multi-API Search (10 min TTL)
 const searchServerCache = new Map();
 const SEARCH_CACHE_TTL = 10 * 60 * 1000;
@@ -420,18 +657,98 @@ const deezerAuthorPromise = (async () => {
         }
       })();
 
-      const authorResults = await Promise.allSettled([audiusAuthorPromise, scAuthorPromise, tidalAuthorPromise, deezerAuthorPromise, appleAuthorPromise]);
+      const spotifyAuthorPromise = (async () => {
+        if (library !== 'all' && library !== 'spotify') return [];
+        const token = await getSpotifyToken();
+        if (token) {
+          try {
+            const res = await fetch(`https://api.spotify.com/v1/search?q=${encodeURIComponent(query)}&type=artist&limit=15`, {
+              headers: { 'Authorization': `Bearer ${token}` },
+              signal: AbortSignal.timeout(4500)
+            });
+            if (res.ok) {
+              const json = await res.json();
+              return (json.artists?.items || []).map(a => ({
+                id: `spotify_art_${a.id}`,
+                name: a.name,
+                avatar: a.images?.[0]?.url || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=320&auto=format&fit=crop',
+                source: 'spotify',
+                subtitle: (a.genres && a.genres[0]) ? `${a.genres[0]} • Spotify` : 'Verified Artist • Spotify'
+              }));
+            }
+          } catch (e) {}
+        }
+
+        // Pathfinder GraphQL anonymous search for artists
+        try {
+          const anonToken = await getSpotifyAnonymousToken();
+          if (anonToken) {
+            const variables = {
+              searchTerm: query,
+              offset: 0,
+              limit: 15,
+              numberOfTopResults: 5,
+              includeAudiobooks: false,
+              includePreReleases: true,
+              includeAlbumPreReleases: false,
+              includeAuthors: true,
+              includeEpisodeContentRatingsV2: false
+            };
+            const extensions = {
+              persistedQuery: {
+                version: 1,
+                sha256Hash: 'eff59fa0a3d026b88b56fddbcf4bdfa16a186b8175a5c1a358c072e053c2e5b0'
+              }
+            };
+            const params = new URLSearchParams({
+              operationName: 'searchDesktop',
+              variables: JSON.stringify(variables),
+              extensions: JSON.stringify(extensions)
+            });
+            const res = await fetch(`https://api-partner.spotify.com/pathfinder/v1/query?${params.toString()}`, {
+              headers: {
+                'Authorization': `Bearer ${anonToken}`,
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'app-platform': 'WebPlayer'
+              },
+              signal: AbortSignal.timeout(4500)
+            });
+            if (res.ok) {
+              const json = await res.json();
+              const items = json.data?.searchV2?.artists?.items || [];
+              return items.map(a => {
+                const d = a.data;
+                if (!d || !d.profile?.name) return null;
+                const id = d.uri?.split(':')?.[2] || '';
+                const avatar = d.visuals?.avatarImage?.sources?.[0]?.url || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=320&auto=format&fit=crop';
+                return {
+                  id: `spotify_art_${id}`,
+                  name: d.profile.name,
+                  avatar,
+                  source: 'spotify',
+                  subtitle: 'Verified Artist • Spotify'
+                };
+              }).filter(Boolean);
+            }
+          }
+        } catch (e) {}
+
+        return [];
+      })();
+
+      const authorResults = await Promise.allSettled([audiusAuthorPromise, scAuthorPromise, tidalAuthorPromise, deezerAuthorPromise, appleAuthorPromise, spotifyAuthorPromise]);
       const auArtists = authorResults[0].status === 'fulfilled' ? authorResults[0].value : [];
       const scArtists = authorResults[1].status === 'fulfilled' ? authorResults[1].value : [];
       const tdArtists = authorResults[2].status === 'fulfilled' ? authorResults[2].value : [];
       const dzArtists = authorResults[3].status === 'fulfilled' ? authorResults[3].value : [];
       const appleArtists = authorResults[4].status === 'fulfilled' ? authorResults[4].value : [];
+      const spotifyArtists = authorResults[5].status === 'fulfilled' ? authorResults[5].value : [];
 
       const mergedArtists = [];
       const seenNames = new Set();
-      const maxLen = Math.max(tdArtists.length, scArtists.length, auArtists.length, dzArtists.length, appleArtists.length);
+      const maxLen = Math.max(tdArtists.length, scArtists.length, auArtists.length, dzArtists.length, appleArtists.length, spotifyArtists.length);
       for (let i = 0; i < maxLen; i++) {
-        [tdArtists[i], appleArtists[i], dzArtists[i], scArtists[i], auArtists[i]].forEach(item => {
+        [tdArtists[i], appleArtists[i], spotifyArtists[i], dzArtists[i], scArtists[i], auArtists[i]].forEach(item => {
           if (item && item.name && !seenNames.has(item.name.toLowerCase())) {
             seenNames.add(item.name.toLowerCase());
             mergedArtists.push(item);
@@ -546,20 +863,33 @@ const deezerAuthorPromise = (async () => {
       }
     })();
 
-    // Execute in parallel with safety across all 5 libraries
-    const trackResults = await Promise.allSettled([audiusPromise, soundcloudPromise, tidalPromise, deezerPromise, applePromise]);
+    // F. Spotify Search Promise (Dual-Engine: Official API or Embed Scraper)
+    const spotifyPromise = (async () => {
+      if (library !== 'all' && library !== 'spotify') return [];
+      try {
+        return await searchSpotify(searchQuery, limit);
+      } catch (e) {
+        console.warn('Spotify search error:', e.message);
+        return [];
+      }
+    })();
+
+    // Execute in parallel with safety across all 6 libraries
+    const trackResults = await Promise.allSettled([audiusPromise, soundcloudPromise, tidalPromise, deezerPromise, applePromise, spotifyPromise]);
     const audiusTracks = trackResults[0].status === 'fulfilled' ? trackResults[0].value : [];
     const soundcloudTracks = trackResults[1].status === 'fulfilled' ? trackResults[1].value : [];
     const tidalTracks = trackResults[2].status === 'fulfilled' ? trackResults[2].value : [];
     const deezerTracks = trackResults[3].status === 'fulfilled' ? trackResults[3].value : [];
     const appleTracks = trackResults[4].status === 'fulfilled' ? trackResults[4].value : [];
+    const spotifyTracks = trackResults[5].status === 'fulfilled' ? trackResults[5].value : [];
 
     // Interleave/merge results seamlessly from requested libraries
     let merged = [];
-    const maxLen = Math.max(audiusTracks.length, soundcloudTracks.length, tidalTracks.length, deezerTracks.length, appleTracks.length);
+    const maxLen = Math.max(audiusTracks.length, soundcloudTracks.length, tidalTracks.length, deezerTracks.length, appleTracks.length, spotifyTracks.length);
     for (let i = 0; i < maxLen; i++) {
       if (tidalTracks[i]) merged.push(tidalTracks[i]);
       if (appleTracks[i]) merged.push(appleTracks[i]);
+      if (spotifyTracks[i]) merged.push(spotifyTracks[i]);
       if (deezerTracks[i]) merged.push(deezerTracks[i]);
       if (soundcloudTracks[i]) merged.push(soundcloudTracks[i]);
       if (audiusTracks[i]) merged.push(audiusTracks[i]);
@@ -673,8 +1003,8 @@ app.get('/api/sc-stream', async (req, res) => {
   }
 });
 
-// Streaming proxy for TIDAL, Deezer & Apple Music tracks: seamlessly resolves matching full-length audio stream
-app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream'], async (req, res) => {
+// Streaming proxy for TIDAL, Deezer, Apple Music & Spotify tracks: seamlessly resolves matching full-length audio stream
+app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/spotify-stream'], async (req, res) => {
   const { id, title, artist, preview } = req.query;
   const cleanTitle = (title || '').replace(/\s*[\(\[].*?[\)\]]/g, '').trim();
   const cleanArtist = (artist || '').split(',')[0].split('&')[0].trim();
@@ -942,7 +1272,7 @@ app.get('/api/artist', async (req, res) => {
   const trackName = (req.query.trackName || '').trim();
 
   if (!artist) {
-    return res.json({ artist: '', avatar: null, library, trackName: null, results: [], counts: { total: 0, tidal: 0, apple: 0, deezer: 0, audius: 0, soundcloud: 0 } });
+    return res.json({ artist: '', avatar: null, library, trackName: null, results: [], counts: { total: 0, tidal: 0, apple: 0, spotify: 0, deezer: 0, audius: 0, soundcloud: 0 } });
   }
 
   const cacheKey = `${artist.toLowerCase()}__${library}__${trackName.toLowerCase()}`;
@@ -1212,7 +1542,17 @@ app.get('/api/artist', async (req, res) => {
       }
     })();
 
-    const [tidalTracks, audiusTracks, scTracks, dzTracks, appleTracks] = await Promise.all([tidalPromise, audiusPromise, soundcloudPromise, deezerPromise, applePromise]);
+    // 6. Spotify Promise
+    const spotifyPromise = (async () => {
+      if (library !== 'all' && library !== 'spotify') return [];
+      try {
+        return await searchSpotify(searchQuery, limit);
+      } catch (e) {
+        return [];
+      }
+    })();
+
+    const [tidalTracks, audiusTracks, scTracks, dzTracks, appleTracks, spotifyTracks] = await Promise.all([tidalPromise, audiusPromise, soundcloudPromise, deezerPromise, applePromise, spotifyPromise]);
 
     let merged = [];
     if (library === 'tidal') {
@@ -1225,12 +1565,15 @@ app.get('/api/artist', async (req, res) => {
       merged = dzTracks;
     } else if (library === 'apple') {
       merged = appleTracks;
+    } else if (library === 'spotify') {
+      merged = spotifyTracks;
     } else {
-      // Merged round-robin from all five sources
-      const maxLen = Math.max(tidalTracks.length, scTracks.length, audiusTracks.length, dzTracks.length, appleTracks.length);
+      // Merged round-robin from all six sources
+      const maxLen = Math.max(tidalTracks.length, scTracks.length, audiusTracks.length, dzTracks.length, appleTracks.length, spotifyTracks.length);
       for (let i = 0; i < maxLen; i++) {
         if (tidalTracks[i]) merged.push(tidalTracks[i]);
         if (appleTracks[i]) merged.push(appleTracks[i]);
+        if (spotifyTracks[i]) merged.push(spotifyTracks[i]);
         if (dzTracks[i]) merged.push(dzTracks[i]);
         if (scTracks[i]) merged.push(scTracks[i]);
         if (audiusTracks[i]) merged.push(audiusTracks[i]);
@@ -1265,6 +1608,7 @@ app.get('/api/artist', async (req, res) => {
         total: finalTracks.length,
         tidal: tidalTracks.length,
         apple: appleTracks.length,
+        spotify: spotifyTracks.length,
         deezer: dzTracks.length,
         audius: audiusTracks.length,
         soundcloud: scTracks.length
