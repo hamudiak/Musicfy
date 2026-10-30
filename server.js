@@ -5,7 +5,7 @@ const { Readable } = require('stream');
 const sc = require('soundcloud-scraper');
 const m3u8 = require('m3u8stream');
 const app = express();
-const BASE_DIR = process.env.VERCEL ? process.cwd() : BASE_DIR;
+const BASE_DIR = process.env.VERCEL ? process.cwd() : __dirname;
 const PORT = process.env.PORT || 3000;
 
 // Global process guards to keep server resilient against client aborts & stream errors
