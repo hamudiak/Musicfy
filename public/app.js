@@ -1072,9 +1072,11 @@ function setupArtistPage() {
         // No loading spinner, no network race condition, no infinite loading!
         if (state.artistAllTracks && state.artistAllTracks.length > 0 && !state.artistVersionsMode) {
           try {
-            const filtered = selectedLib === 'all'
-              ? state.artistAllTracks
-              : state.artistAllTracks.filter(t => (t.source || '').toLowerCase() === selectedLib.toLowerCase());
+            const onlyAudius = state.artistAllTracks.every(t => (t.source || '').toLowerCase() === 'audius');
+            if (selectedLib !== 'all' || !onlyAudius) {
+              const filtered = selectedLib === 'all'
+                ? state.artistAllTracks
+                : state.artistAllTracks.filter(t => (t.source || '').toLowerCase() === selectedLib.toLowerCase());
 
             state.artistTracks = filtered;
             if (filtered.length > 0) {
@@ -1094,6 +1096,7 @@ function setupArtistPage() {
               `;
             }
             return;
+            }
           } catch (filterErr) {
             console.warn('[Artist Filter] In-memory filter error:', filterErr);
           }
@@ -2009,7 +2012,9 @@ async function performSearch(query, offset = 0, isAppend = false, attempt = 1) {
   // 1. FAST IN-MEMORY CACHE HIT: Instant 0ms render!
   if (!isAppend && attempt === 1 && state.searchQueryCache && state.searchQueryCache.has(cacheKey)) {
     const cached = state.searchQueryCache.get(cacheKey);
-    state.searchResults = cached.results || [];
+    const onlyAudius = cached.results && cached.results.length > 0 && cached.results.every(t => (t.source || '').toLowerCase() === 'audius');
+    if (!onlyAudius || filterLib === 'audius') {
+      state.searchResults = cached.results || [];
     state.searchOffset = offset + (cached.results ? cached.results.length : 0);
     state.hasMoreResults = cached.hasMoreResults || false;
     state.isLoadingSearch = false;
@@ -2034,6 +2039,7 @@ async function performSearch(query, offset = 0, isAppend = false, attempt = 1) {
       }
     }
     return;
+    }
   }
 
   if (!isAppend) {
@@ -2059,21 +2065,30 @@ async function performSearch(query, offset = 0, isAppend = false, attempt = 1) {
     });
 
     let data = null;
+    let isAborted = false;
     try {
       const res = await fetch(`/api/search?${params.toString()}`, {
         signal: state.searchAbortController ? state.searchAbortController.signal : undefined
       });
       if (res.ok) data = await res.json();
-    } catch (e) {}
+    } catch (e) {
+      if (e.name === 'AbortError') {
+        isAborted = true;
+        return;
+      }
+    }
+    if (isAborted) return;
 
-    // Fallback: search Audius public catalog directly if server is offline/unreachable
-    if (!data) {
+    // Fallback: ONLY search Audius public catalog directly if user specifically requested audius or server is truly offline AND this is the final attempt
+    let usedFallback = false;
+    if (!data && attempt >= 2 && (filterLib === 'all' || filterLib === 'audius') && filterType === 'track') {
       try {
         const audiusRes = await fetch(`${AUDIUS_PUBLIC_API}/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=Musicfy`);
         if (audiusRes.ok) {
           const json = await audiusRes.json();
           const items = (json.data || []).map(formatDirectAudiusTrack).filter(Boolean);
           data = { results: items, total: items.length, hasMore: false, type: 'track' };
+          usedFallback = true;
         }
       } catch (e) {}
     }
@@ -2094,8 +2109,8 @@ async function performSearch(query, offset = 0, isAppend = false, attempt = 1) {
     // Authors are returned merged in a single batch; tracks support pagination
     state.hasMoreResults = !isAuthor && newItems.length >= limit;
 
-    // Save into cache for instantaneous future views
-    if (!isAppend && state.searchQueryCache) {
+    // Save into cache for instantaneous future views (never cache fallback data)
+    if (!isAppend && !usedFallback && state.searchQueryCache) {
       state.searchQueryCache.set(cacheKey, {
         results: newItems,
         type: data.type,
