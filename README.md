@@ -1,4 +1,4 @@
-# 🎵 Musicfy — Miltiple platforms in one place!
+# 🎵 Musicfy — Multiple platforms in one place!
 
 **Live Site:** [https://musicfyapp.live](https://musicfyapp.live)
 
