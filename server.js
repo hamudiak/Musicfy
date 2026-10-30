@@ -1,0 +1,1549 @@
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const { Readable } = require('stream');
+const sc = require('soundcloud-scraper');
+const m3u8 = require('m3u8stream');
+const app = express();
+const BASE_DIR = process.env.VERCEL ? process.cwd() : BASE_DIR;
+const PORT = process.env.PORT || 3000;
+
+// Global process guards to keep server resilient against client aborts & stream errors
+process.on('uncaughtException', (err) => {
+  console.error('[Process] Caught unhandled exception:', err.message);
+});
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('[Process] Caught unhandled rejection:', reason);
+});
+
+// Initialize SoundCloud Client
+const scClient = new sc.Client();
+
+// Dynamic SoundCloud client ID cache with auto-refresh
+let scClientId = null;
+async function getSoundCloudClientId(force = false) {
+  if (scClientId && !force) return scClientId;
+  try {
+    scClientId = await sc.keygen(force);
+    if (!scClientId) throw new Error('keygen returned empty');
+    return scClientId;
+  } catch (e) {
+    return 'pJaCCaoD8RMOSFmlbrbYQuyvkjP1fiES'; // reliable fallback key
+  }
+}
+
+// Serve static frontend files
+app.use(express.static(path.join(BASE_DIR, 'public')));
+
+app.get('/', (req, res) => {
+  res.sendFile(path.join(BASE_DIR, 'public', 'index.html'));
+});
+
+const AUDIUS_BASE = 'https://api.audius.co';
+const APP_NAME = 'Musicfy';
+
+// Helper to format Audius track items to Musicfy unified track model
+function formatAudiusTrack(track) {
+  if (!track) return null;
+  const durationMs = (track.duration || 0) * 1000;
+  // Exclude snippets or preview tracks under 45 seconds
+  if (durationMs < 45000) return null;
+
+  const artwork = track.artwork
+    ? (track.artwork['1000x1000'] || track.artwork['480x480'] || track.artwork['150x150'] || '')
+    : '';
+  const artworkSmall = track.artwork
+    ? (track.artwork['150x150'] || track.artwork['480x480'] || artwork)
+    : '';
+
+  return {
+    id: `audius_${track.id}`,
+    rawId: track.id,
+    title: track.title,
+    artist: track.user ? (track.user.name || track.user.handle) : 'Unknown Artist',
+    artistHandle: track.user ? track.user.handle : '',
+    album: track.album_name || (track.user ? `${track.user.name}'s Release` : 'Single'),
+    artwork: artwork || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop',
+    artworkSmall: artworkSmall || artwork || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=150&auto=format&fit=crop',
+    streamUrl: `${AUDIUS_BASE}/v1/tracks/${track.id}/stream?app_name=${APP_NAME}`,
+    previewUrl: `${AUDIUS_BASE}/v1/tracks/${track.id}/stream?app_name=${APP_NAME}`,
+    duration: durationMs,
+    genre: track.genre || 'Electronic',
+    releaseDate: track.created_at || new Date().toISOString(),
+    isFullLength: true,
+    source: 'audius'
+  };
+}
+
+// Helper to format SoundCloud v2 track items — strictly filters out any 30s snippets/previews
+function formatSoundCloudTrack(t) {
+  if (!t) return null;
+
+  // 1. Exclude blocked or snippet policy
+  if (t.policy === 'BLOCK' || t.policy === 'SNIP') return null;
+
+  // 2. Real duration check: must be >= 45 seconds (45000 ms)
+  const durationMs = t.duration || 0;
+  if (durationMs < 45000) return null;
+
+  // 3. Must have valid transcodings
+  if (!t.media || !t.media.transcodings || !t.media.transcodings.length) return null;
+
+  // 4. Must have at least one transcoding that is NOT snipped and NOT a preview URL
+  const fullTrans = t.media.transcodings.find(tr => !tr.snipped && !tr.url.includes('/preview/'));
+  if (!fullTrans) return null;
+
+  const transUrl = fullTrans.url;
+  const artwork = t.artwork_url
+    ? t.artwork_url.replace('-large.', '-t500x500.')
+    : (t.user?.avatar_url || 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop');
+  const artworkSmall = t.artwork_url || t.user?.avatar_url || 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=150&auto=format&fit=crop';
+  const streamUrl = `/api/sc-stream?media_url=${encodeURIComponent(transUrl)}&url=${encodeURIComponent(t.permalink_url || '')}`;
+
+  return {
+    id: `sc_${t.id}`,
+    rawId: t.id,
+    rawUrl: t.permalink_url,
+    title: t.title || 'SoundCloud Track',
+    artist: t.user ? (t.user.username || t.user.name) : 'SoundCloud Artist',
+    album: 'SoundCloud Single',
+    artwork,
+    artworkSmall,
+    streamUrl,
+    previewUrl: streamUrl,
+    duration: fullTrans.duration || durationMs,
+    genre: t.genre || 'SoundCloud',
+    releaseDate: t.created_at || new Date().toISOString(),
+    isFullLength: true,
+    source: 'soundcloud'
+  };
+}
+
+// Helper to format TIDAL track items
+const TIDAL_TOKEN = 'CzET4vdadNUFQ5JU';
+
+function formatTidalTrack(t) {
+  if (!t || !t.id) return null;
+  const durationMs = (t.duration || 0) * 1000;
+  if (durationMs < 45000) return null;
+
+  const coverId = t.album && t.album.cover ? t.album.cover.replace(/-/g, '/') : null;
+  const artwork = coverId ? `https://resources.tidal.com/images/${coverId}/640x640.jpg` : 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop';
+  const artworkSmall = coverId ? `https://resources.tidal.com/images/${coverId}/320x320.jpg` : artwork;
+  
+  const artistName = t.artist ? t.artist.name : (t.artists && t.artists[0] ? t.artists[0].name : 'Unknown Artist');
+  const streamUrl = `/api/tidal-stream?id=${t.id}&title=${encodeURIComponent(t.title)}&artist=${encodeURIComponent(artistName)}`;
+
+  return {
+    id: `td_${t.id}`,
+    rawId: t.id,
+    tidalId: t.id,
+    rawUrl: t.url || `https://tidal.com/browse/track/${t.id}`,
+    embedUrl: `https://embed.tidal.com/tracks/${t.id}`,
+    title: t.title,
+    artist: artistName,
+    album: t.album ? t.album.title : 'TIDAL Release',
+    artwork,
+    artworkSmall,
+    streamUrl,
+    previewUrl: streamUrl,
+    duration: durationMs,
+    genre: 'TIDAL Master',
+    releaseDate: t.streamStartDate || new Date().toISOString(),
+    isFullLength: true,
+    source: 'tidal',
+    audioQuality: t.audioQuality || 'LOSSLESS'
+  };
+}
+
+// Helper to format Deezer track items (Feature 4: 4th Library Integration)
+function formatDeezerTrack(t) {
+  if (!t || !t.id) return null;
+  const durationMs = (t.duration || 0) * 1000;
+  if (durationMs < 30000) return null;
+
+  const artwork = t.album && t.album.cover_big ? t.album.cover_big : (t.artist && t.artist.picture_big ? t.artist.picture_big : 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop');
+  const artworkSmall = t.album && t.album.cover_medium ? t.album.cover_medium : artwork;
+  const artistName = t.artist ? t.artist.name : 'Unknown Artist';
+  const streamUrl = `/api/deezer-stream?id=${t.id}&title=${encodeURIComponent(t.title)}&artist=${encodeURIComponent(artistName)}`;
+
+  return {
+    id: `dz_${t.id}`,
+    rawId: t.id,
+    deezerId: t.id,
+    rawUrl: t.link || `https://www.deezer.com/track/${t.id}`,
+    title: t.title,
+    artist: artistName,
+    album: t.album ? t.album.title : 'Deezer Hit',
+    artwork,
+    artworkSmall,
+    streamUrl,
+    previewUrl: t.preview,
+    duration: durationMs,
+    genre: 'Deezer Hits',
+    releaseDate: new Date().toISOString(),
+    isFullLength: true,
+    source: 'deezer',
+    audioQuality: 'HQ'
+  };
+}
+
+// In-memory Server-Side Cache for Multi-API Search (10 min TTL)
+const searchServerCache = new Map();
+const SEARCH_CACHE_TTL = 10 * 60 * 1000;
+
+// 1. Merged Multi-API Search endpoint (Audius + SoundCloud + TIDAL with library, date, duration & author filters)
+app.get('/api/search', async (req, res) => {
+  const query = (req.query.q || '').trim();
+  const limit = Math.min(parseInt(req.query.limit, 10) || 30, 45);
+  const offset = parseInt(req.query.offset, 10) || 0;
+  const library = (req.query.library || 'all').toLowerCase(); // 'all', 'tidal', 'soundcloud', 'audius'
+  const type = (req.query.type || 'track').toLowerCase(); // 'track', 'author', 'podcast'
+  const period = (req.query.period || 'all').toLowerCase(); // 'all', '7d', 'month', 'year'
+  const length = (req.query.length || 'any').toLowerCase(); // 'any', 'short', 'long'
+
+  if (!query) return res.json({ results: [], total: 0, type });
+
+  const cacheKey = `${query.toLowerCase()}__${limit}__${offset}__${library}__${type}__${period}__${length}`;
+  const cached = searchServerCache.get(cacheKey);
+  if (cached && (Date.now() - cached.timestamp < SEARCH_CACHE_TTL) && cached.data.results && cached.data.results.length > 0) {
+    return res.json(cached.data);
+  }
+
+  try {
+    const clientId = await getSoundCloudClientId().catch(() => null);
+
+    // ==========================================
+    // BRANCH 1: Search Authors / Artists
+    // ==========================================
+    if (type === 'author') {
+      const audiusAuthorPromise = (async () => {
+        if (library !== 'all' && library !== 'audius') return [];
+        try {
+          const url = `${AUDIUS_BASE}/v1/users/search?query=${encodeURIComponent(query)}&app_name=${APP_NAME}`;
+          const response = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(4500) });
+          if (!response.ok) return [];
+          const json = await response.json();
+          return (json.data || []).slice(0, 15).map(u => {
+            const avatar = u.profile_picture ? (u.profile_picture['480x480'] || u.profile_picture['150x150'] || u.profile_picture['1000x1000']) : '';
+            return {
+              id: `au_artist_${u.id}`,
+              name: u.name || u.handle || 'Audius Creator',
+              avatar: avatar || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=300&auto=format&fit=crop',
+              source: 'audius',
+              subtitle: `@${u.handle || 'audius'} • Audius Creator`
+            };
+          });
+        } catch (e) {
+          return [];
+        }
+      })();
+
+      const scAuthorPromise = (async () => {
+        if (library !== 'all' && library !== 'soundcloud') return [];
+        try {
+          const url = `https://api-v2.soundcloud.com/search/users?q=${encodeURIComponent(query)}&client_id=${clientId}&limit=15&offset=${offset}`;
+          const response = await fetch(url, { signal: AbortSignal.timeout(4500) });
+          if (!response.ok) return [];
+          const json = await response.json();
+          return (json.collection || []).map(u => {
+            const avatar = u.avatar_url ? u.avatar_url.replace('-large.', '-t300x300.') : '';
+            return {
+              id: `sc_artist_${u.id}`,
+              name: u.username || u.name || 'SoundCloud Artist',
+              avatar: avatar || 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=300&auto=format&fit=crop',
+              source: 'soundcloud',
+              subtitle: `${(u.followers_count || 0).toLocaleString()} followers • SoundCloud`
+            };
+          });
+        } catch (e) {
+          return [];
+        }
+      })();
+
+      const tidalAuthorPromise = (async () => {
+        if (library !== 'all' && library !== 'tidal') return [];
+        try {
+          const url = `https://api.tidal.com/v1/search/artists?query=${encodeURIComponent(query)}&limit=15&offset=${offset}&countryCode=US`;
+          const response = await fetch(url, {
+            headers: {
+              'x-tidal-token': TIDAL_TOKEN,
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            },
+            signal: AbortSignal.timeout(4500)
+          });
+          if (!response.ok) return [];
+          const json = await response.json();
+          return (json.items || []).map(a => {
+            const pictureUrl = a.picture
+              ? `https://resources.tidal.com/images/${a.picture.replace(/-/g, '/')}/320x320.jpg`
+              : 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=320&auto=format&fit=crop';
+            return {
+              id: `td_artist_${a.id}`,
+              name: a.name,
+              avatar: pictureUrl,
+              source: 'tidal',
+              subtitle: 'Verified Artist • TIDAL'
+            };
+          });
+        } catch (e) {
+          return [];
+        }
+      })();
+
+      const deezerAuthorPromise = (async () => {
+        if (library !== 'all' && library !== 'deezer') return [];
+        try {
+          const url = `https://api.deezer.com/search/artist?q=${encodeURIComponent(query)}&limit=15`;
+          const response = await fetch(url, { 
+            headers: { 'Accept-Language': 'en-US,en;q=0.9', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+            signal: AbortSignal.timeout(4500) 
+          });
+          if (!response.ok) return [];
+          const json = await response.json();
+          return (json.data || []).map(a => ({
+            id: `dz_artist_${a.id}`,
+            name: a.name,
+            avatar: a.picture_big || a.picture_medium || a.picture || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=320&auto=format&fit=crop',
+            source: 'deezer',
+            subtitle: `${(a.nb_fan || 0).toLocaleString()} fans • Deezer`
+          }));
+        } catch (e) {
+          return [];
+        }
+      })();
+
+      const [auArtists, scArtists, tdArtists, dzArtists] = await Promise.all([audiusAuthorPromise, scAuthorPromise, tidalAuthorPromise, deezerAuthorPromise]);
+
+      const mergedArtists = [];
+      const seenNames = new Set();
+      const maxLen = Math.max(tdArtists.length, scArtists.length, auArtists.length, dzArtists.length);
+      for (let i = 0; i < maxLen; i++) {
+        [tdArtists[i], scArtists[i], auArtists[i], dzArtists[i]].forEach(item => {
+          if (item && item.name && !seenNames.has(item.name.toLowerCase())) {
+            seenNames.add(item.name.toLowerCase());
+            mergedArtists.push(item);
+          }
+        });
+      }
+
+
+
+      const authorResponse = { results: mergedArtists, resultCount: mergedArtists.length, type: 'author' };
+      if (mergedArtists.length > 0) {
+        searchServerCache.set(cacheKey, { timestamp: Date.now(), data: authorResponse });
+      }
+      return res.json(authorResponse);
+    }
+
+    // ==========================================
+    // BRANCH 2: Search Tracks & Podcasts
+    // ==========================================
+    const searchQuery = type === 'podcast' ? `${query} podcast` : query;
+
+    // A. Audius Search Promise
+    const audiusPromise = (async () => {
+      if (library !== 'all' && library !== 'audius') return [];
+      try {
+        const url = `${AUDIUS_BASE}/v1/tracks/search?query=${encodeURIComponent(searchQuery)}&limit=${limit}&offset=${offset}&app_name=${APP_NAME}`;
+        const response = await fetch(url, { headers: { 'Accept': 'application/json' }, signal: AbortSignal.timeout(5000) });
+        if (!response.ok) return [];
+        const json = await response.json();
+        return (json.data || []).map(formatAudiusTrack).filter(Boolean);
+      } catch (e) {
+        console.warn('Audius search fetch error:', e.message);
+        return [];
+      }
+    })();
+
+    // B. SoundCloud Search Promise
+    const soundcloudPromise = (async () => {
+      if (library !== 'all' && library !== 'soundcloud') return [];
+      try {
+        const scLimit = Math.min(limit * 2, 45);
+        const url = `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(searchQuery)}&client_id=${clientId}&limit=${scLimit}&offset=${offset}`;
+        const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) return [];
+        const json = await response.json();
+        return (json.collection || [])
+          .map(formatSoundCloudTrack)
+          .filter(Boolean)
+          .slice(0, limit);
+      } catch (e) {
+        console.warn('SoundCloud search fetch error:', e.message);
+        return [];
+      }
+    })();
+
+    // C. TIDAL Developer API Search Promise
+    const tidalPromise = (async () => {
+      if (library !== 'all' && library !== 'tidal') return [];
+      try {
+        const url = `https://api.tidal.com/v1/search/tracks?query=${encodeURIComponent(searchQuery)}&limit=${limit}&offset=${offset}&countryCode=US`;
+        const response = await fetch(url, {
+          headers: {
+            'x-tidal-token': TIDAL_TOKEN,
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+          },
+          signal: AbortSignal.timeout(5000)
+        });
+        if (!response.ok) return [];
+        const json = await response.json();
+        return (json.items || []).map(formatTidalTrack).filter(Boolean);
+      } catch (e) {
+        console.warn('TIDAL search fetch error:', e.message);
+        return [];
+      }
+    })();
+
+    // D. Deezer Search Promise (Feature 4)
+    const deezerPromise = (async () => {
+      if (library !== 'all' && library !== 'deezer') return [];
+      try {
+        const url = `https://api.deezer.com/search?q=${encodeURIComponent(searchQuery)}&limit=${limit}&offset=${offset}`;
+        const response = await fetch(url, { 
+          headers: { 'Accept-Language': 'en-US,en;q=0.9', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+          signal: AbortSignal.timeout(5000) 
+        });
+        if (!response.ok) return [];
+        const json = await response.json();
+        return (json.data || []).map(formatDeezerTrack).filter(Boolean);
+      } catch (e) {
+        console.warn('Deezer search fetch error:', e.message);
+        return [];
+      }
+    })();
+
+    // Execute in parallel with safety across all 4 libraries
+    const [audiusTracks, soundcloudTracks, tidalTracks, deezerTracks] = await Promise.all([audiusPromise, soundcloudPromise, tidalPromise, deezerPromise]);
+
+    // Interleave/merge results seamlessly from requested libraries
+    let merged = [];
+    const maxLen = Math.max(audiusTracks.length, soundcloudTracks.length, tidalTracks.length, deezerTracks.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (tidalTracks[i]) merged.push(tidalTracks[i]);
+      if (deezerTracks[i]) merged.push(deezerTracks[i]);
+      if (soundcloudTracks[i]) merged.push(soundcloudTracks[i]);
+      if (audiusTracks[i]) merged.push(audiusTracks[i]);
+    }
+
+    // Apply Duration / Length Filter
+    if (length === 'short') {
+      merged = merged.filter(t => t.duration && t.duration < 300000); // < 5 mins
+    } else if (length === 'long') {
+      merged = merged.filter(t => t.duration && t.duration >= 300000); // >= 5 mins
+    }
+
+    // Apply Period Filter
+    if (period !== 'all') {
+      const now = Date.now();
+      let maxAgeMs = Infinity;
+      if (period === '7d') maxAgeMs = 7 * 24 * 60 * 60 * 1000;
+      else if (period === 'month') maxAgeMs = 30 * 24 * 60 * 60 * 1000;
+      else if (period === 'year') maxAgeMs = 365 * 24 * 60 * 60 * 1000;
+
+      merged = merged.filter(t => {
+        if (!t.releaseDate) return true;
+        const releaseTime = new Date(t.releaseDate).getTime();
+        return !isNaN(releaseTime) ? (now - releaseTime <= maxAgeMs) : true;
+      });
+    }
+
+    const trackResponse = { results: merged, resultCount: merged.length, type: 'track' };
+    if (merged.length > 0) {
+      searchServerCache.set(cacheKey, { timestamp: Date.now(), data: trackResponse });
+    }
+    return res.json(trackResponse);
+  } catch (err) {
+    console.error('Merged search error:', err.message);
+    if (cached && cached.data) {
+      return res.json(cached.data);
+    }
+    res.json({ results: [], resultCount: 0, error: err.message, type });
+  }
+});
+
+// Direct SoundCloud audio streaming proxy with automatic HLS and Progressive routing
+app.get('/api/sc-stream', async (req, res) => {
+  const { media_url, url } = req.query;
+  if (!media_url && !url) return res.status(400).send('Missing audio stream url parameter');
+
+  try {
+    const clientId = await getSoundCloudClientId();
+    let streamFinalUrl = null;
+
+    if (media_url) {
+      const mediaResp = await fetch(`${media_url}?client_id=${clientId}`);
+      if (mediaResp.ok) {
+        const data = await mediaResp.json();
+        streamFinalUrl = data.url;
+      }
+    }
+
+    if (!streamFinalUrl && url) {
+      // Resolve track by permalink
+      const resolveRes = await fetch(`https://api-v2.soundcloud.com/resolve?url=${encodeURIComponent(url)}&client_id=${clientId}`);
+      if (resolveRes.ok) {
+        const trackData = await resolveRes.json();
+        const trans = trackData.media && trackData.media.transcodings && trackData.media.transcodings[0];
+        if (trans) {
+          const mRes = await fetch(`${trans.url}?client_id=${clientId}`);
+          if (mRes.ok) {
+            const mData = await mRes.json();
+            streamFinalUrl = mData.url;
+          }
+        }
+      }
+    }
+
+    if (!streamFinalUrl) {
+      // Final fallback to scClient
+      const info = await scClient.getSongInfo(url);
+      let stream;
+      try {
+        stream = await info.downloadProgressive();
+      } catch (e1) {
+        stream = await info.downloadHLS();
+      }
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Accept-Ranges', 'bytes');
+      return stream.pipe(res);
+    }
+
+    // Stream via HLS or direct progressive MP3
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Accept-Ranges', 'bytes');
+
+    if (streamFinalUrl.includes('.m3u8') || streamFinalUrl.includes('playlist')) {
+      const hlsStream = m3u8(streamFinalUrl);
+      hlsStream.on('error', (err) => {
+        console.warn('HLS stream pipe error:', err.message);
+        if (!res.headersSent) res.status(500).end();
+      });
+      hlsStream.pipe(res);
+    } else {
+      const audioResp = await fetch(streamFinalUrl);
+      if (!audioResp.ok) throw new Error('Audio chunk fetch failed: ' + audioResp.statusText);
+      const nodeStream = Readable.fromWeb(audioResp.body);
+      nodeStream.pipe(res);
+    }
+  } catch (e) {
+    console.error('SoundCloud stream proxy error:', e.message);
+    if (!res.headersSent) {
+      res.status(500).send('Streaming error: ' + e.message);
+    }
+  }
+});
+
+// Streaming proxy for TIDAL & Deezer tracks: seamlessly resolves matching full-length audio stream
+app.get(['/api/tidal-stream', '/api/deezer-stream'], async (req, res) => {
+  const { id, title, artist } = req.query;
+  const cleanTitle = (title || '').replace(/\s*[\(\[].*?[\)\]]/g, '').trim();
+  const cleanArtist = (artist || '').split(',')[0].split('&')[0].trim();
+  const queries = [
+    `${cleanTitle} ${cleanArtist}`.trim(),
+    `${cleanTitle} ${cleanArtist} full`.trim(),
+    `${cleanTitle} audio`.trim(),
+    cleanTitle
+  ].filter(Boolean);
+
+  if (!cleanTitle && !cleanArtist) return res.status(400).send('Missing track details');
+
+  try {
+    const clientId = await getSoundCloudClientId();
+
+    // 1. Check SoundCloud for match (must be full length >= 60s, policy not SNIP/BLOCK)
+    for (const q of queries) {
+      try {
+        const scUrl = `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&client_id=${clientId}&limit=10`;
+        const scRes = await fetch(scUrl, { signal: AbortSignal.timeout(4000) });
+        if (scRes.ok) {
+          const scJson = await scRes.json();
+          const eligible = (scJson.collection || []).filter(t => t.policy !== 'SNIP' && t.policy !== 'BLOCK' && (!t.duration || t.duration >= 60000));
+          const match = eligible[0];
+          if (match && match.media && match.media.transcodings && match.media.transcodings.length) {
+            const trans = match.media.transcodings.find(t => t.format && t.format.protocol === 'progressive') || match.media.transcodings[0];
+            if (trans) {
+              const mRes = await fetch(`${trans.url}?client_id=${clientId}`, { signal: AbortSignal.timeout(4000) });
+              if (mRes.ok) {
+                const mData = await mRes.json();
+                if (mData.url) {
+                  return res.redirect(mData.url);
+                }
+              }
+            }
+          }
+        }
+      } catch (scErr) {}
+    }
+
+    // 2. Fallback to Audius search (full length >= 45s)
+    for (const q of queries.slice(0, 2)) {
+      try {
+        const audiusRes = await fetch(`${AUDIUS_BASE}/v1/tracks/search?query=${encodeURIComponent(q)}&limit=5&app_name=${APP_NAME}`, { signal: AbortSignal.timeout(4000) });
+        if (audiusRes.ok) {
+          const audiusJson = await audiusRes.json();
+          const eligible = (audiusJson.data || []).filter(t => (t.duration || 0) >= 45);
+          const first = eligible[0];
+          if (first && first.id) {
+            return res.redirect(`${AUDIUS_BASE}/v1/tracks/${first.id}/stream?app_name=${APP_NAME}`);
+          }
+        }
+      } catch (auErr) {}
+    }
+
+    res.status(404).send('Full-length audio stream not available for this track');
+  } catch (err) {
+    console.error('Audio stream resolve error:', err.message);
+    res.status(500).send('Stream error');
+  }
+});
+
+// SoundCloud track info endpoint (enriches artwork and duration on demand)
+app.get('/api/sc-info', async (req, res) => {
+  const trackUrl = req.query.url;
+  if (!trackUrl) return res.status(400).json({ error: 'Missing url parameter' });
+
+  try {
+    const clientId = await getSoundCloudClientId();
+    const resolveRes = await fetch(`https://api-v2.soundcloud.com/resolve?url=${encodeURIComponent(trackUrl)}&client_id=${clientId}`);
+    if (resolveRes.ok) {
+      const info = await resolveRes.json();
+
+
+    return res.json({
+        title: info.title,
+        artist: info.user ? (info.user.username || info.user.name) : 'SoundCloud Artist',
+        artwork: info.artwork_url ? info.artwork_url.replace('-large.', '-t500x500.') : null,
+        duration: info.duration || 180000,
+        genre: info.genre || 'SoundCloud'
+      });
+    }
+
+    const fallbackInfo = await scClient.getSongInfo(trackUrl);
+    res.json({
+      title: fallbackInfo.title,
+      artist: fallbackInfo.author ? (fallbackInfo.author.name || fallbackInfo.author.username) : 'SoundCloud Artist',
+      artwork: fallbackInfo.thumbnail || null,
+      duration: fallbackInfo.duration || 180000,
+      genre: fallbackInfo.genre || 'SoundCloud'
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Direct Audio Download Proxy (handles both Audius and SoundCloud streams safely)
+app.get('/api/download', async (req, res) => {
+  const { url, title, artist } = req.query;
+  if (!url) return res.status(400).send('Missing download url');
+
+  const cleanTitle = (title || 'track').replace(/[\\/:*?"<>|]/g, '');
+  const cleanArtist = (artist || 'artist').replace(/[\\/:*?"<>|]/g, '');
+  const filename = `${cleanArtist} - ${cleanTitle}.mp3`;
+
+  try {
+    let audioStream = null;
+
+    if (url.includes('/api/sc-stream') || url.includes('soundcloud.com')) {
+      const clientId = await getSoundCloudClientId();
+
+      let streamFinalUrl = null;
+      if (url.includes('media_url=')) {
+        const mediaUrl = decodeURIComponent(url.split('media_url=')[1].split('&')[0]);
+        const mRes = await fetch(`${mediaUrl}?client_id=${clientId}`);
+        if (mRes.ok) {
+          const mData = await mRes.json();
+          streamFinalUrl = mData.url;
+        }
+      }
+
+      if (!streamFinalUrl) {
+        let permalink = url;
+        if (url.includes('url=')) {
+          permalink = decodeURIComponent(url.split('url=')[1].split('&')[0]);
+        }
+        const resolveRes = await fetch(`https://api-v2.soundcloud.com/resolve?url=${encodeURIComponent(permalink)}&client_id=${clientId}`);
+        if (resolveRes.ok) {
+          const trackData = await resolveRes.json();
+          const trans = trackData.media && trackData.media.transcodings && trackData.media.transcodings[0];
+          if (trans) {
+            const mRes = await fetch(`${trans.url}?client_id=${clientId}`);
+            if (mRes.ok) {
+              const mData = await mRes.json();
+              streamFinalUrl = mData.url;
+            }
+          }
+        }
+      }
+
+      if (streamFinalUrl) {
+        if (streamFinalUrl.includes('.m3u8') || streamFinalUrl.includes('playlist')) {
+          audioStream = m3u8(streamFinalUrl);
+        } else {
+          const resp = await fetch(streamFinalUrl);
+          audioStream = Readable.fromWeb(resp.body);
+        }
+      } else {
+        // Fallback to scraper
+        let realUrl = url;
+        if (url.includes('url=')) realUrl = decodeURIComponent(url.split('url=')[1].split('&')[0]);
+        const info = await scClient.getSongInfo(realUrl);
+        try {
+          audioStream = await info.downloadProgressive();
+        } catch (e1) {
+          audioStream = await info.downloadHLS();
+        }
+      }
+    } else {
+      // Audius, TIDAL, or direct stream URL
+      let targetUrl = url;
+      if (url.startsWith('/api/')) {
+        targetUrl = `http://localhost:${PORT}${url}`;
+      }
+      const audioResp = await fetch(targetUrl, { redirect: 'follow' });
+      if (!audioResp.ok) throw new Error(`Audio fetch failed: ${audioResp.statusText}`);
+      audioStream = Readable.fromWeb(audioResp.body);
+    }
+
+    if (!audioStream) {
+      throw new Error('Unable to resolve audio source stream');
+    }
+
+    // ONLY set attachment headers after stream is successfully established!
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(filename)}"; filename*=UTF-8''${encodeURIComponent(filename)}`);
+    res.setHeader('Content-Type', 'audio/mpeg');
+
+    audioStream.pipe(res);
+  } catch (err) {
+    console.error('Download proxy error:', err.message);
+    if (!res.headersSent) {
+      res.status(502).json({ error: 'Download failed: ' + err.message });
+    }
+  }
+});
+
+// 2. Rich Homepage feed powered by Audius Trending, Underground, and Genres
+app.get('/api/home-feed', async (req, res) => {
+  try {
+    const fetchTrendingCategory = async (params) => {
+      try {
+        const url = `${AUDIUS_BASE}/v1/tracks/trending?app_name=${APP_NAME}&${params}`;
+        const response = await fetch(url);
+        const json = await response.json();
+        return (json.data || []).map(formatAudiusTrack).filter(Boolean);
+      } catch (e) {
+        return [];
+      }
+    };
+
+    const fetchUnderground = async (limit = 8) => {
+      try {
+        const url = `${AUDIUS_BASE}/v1/tracks/trending/underground?app_name=${APP_NAME}&limit=${limit}`;
+        const response = await fetch(url);
+        const json = await response.json();
+        return (json.data || []).map(formatAudiusTrack).filter(Boolean);
+      } catch (e) {
+        return [];
+      }
+    };
+
+    const fetchPodcasts = async (limit = 8) => {
+      try {
+        const clientId = await getSoundCloudClientId();
+        const scRes = await fetch(`https://api-v2.soundcloud.com/search/tracks?q=podcast&client_id=${clientId}&limit=16`);
+        if (!scRes.ok) return [];
+        const json = await scRes.json();
+        return (json.collection || []).map(formatSoundCloudTrack).filter(Boolean).slice(0, limit);
+      } catch (e) {
+        return [];
+      }
+    };
+
+    const timeRanges = ['week', 'month', 'allTime'];
+    const randomTime = () => timeRanges[Math.floor(Math.random() * timeRanges.length)];
+    const genres = ['Pop', 'Electronic', 'Hip-Hop/Rap', 'Alternative', 'R&B/Soul', 'House', 'Techno', 'Rock'];
+    const randomGenre = () => genres[Math.floor(Math.random() * genres.length)];
+
+    // Parallel fetch for homepage sections with dynamic randomized seeds
+    const [quickPicks, trendingHits, chillVibes, topCharts, workoutBeats, podcasts] = await Promise.all([
+      fetchTrendingCategory(`limit=12&time=${randomTime()}`).then(arr => arr.sort(() => 0.5 - Math.random()).slice(0, 6)),
+      fetchTrendingCategory(`limit=20&time=${randomTime()}`).then(arr => arr.sort(() => 0.5 - Math.random()).slice(0, 10)),
+      fetchTrendingCategory(`genre=${randomGenre()}&limit=12`).then(arr => arr.sort(() => 0.5 - Math.random()).slice(0, 8)),
+      fetchUnderground(16).then(arr => arr.sort(() => 0.5 - Math.random()).slice(0, 8)),
+      fetchTrendingCategory(`genre=${randomGenre()}&limit=12`).then(arr => arr.sort(() => 0.5 - Math.random()).slice(0, 8)),
+      fetchPodcasts(8)
+    ]);
+
+    res.json({
+      quickPicks,
+      trendingHits,
+      chillVibes,
+      topCharts,
+      workoutBeats,
+      podcasts
+    });
+  } catch (err) {
+    console.error('Home feed error:', err.message);
+    res.status(500).json({ error: 'Failed to load home feed' });
+  }
+});
+
+// In-memory Server-Side Cache for Author Catalogs (15 min TTL)
+const artistServerCache = new Map();
+const ARTIST_CACHE_TTL = 15 * 60 * 1000;
+
+// 3. Merged Multi-Library Artist Catalog & Versions Endpoint (TIDAL + Audius + SoundCloud)
+app.get('/api/artist', async (req, res) => {
+  const artist = (req.query.name || '').trim();
+  const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+  const library = (req.query.library || 'all').toLowerCase();
+  const trackName = (req.query.trackName || '').trim();
+
+  if (!artist) {
+    return res.json({ artist: '', avatar: null, library, trackName: null, results: [], counts: { total: 0, tidal: 0, audius: 0, soundcloud: 0 } });
+  }
+
+  const cacheKey = `${artist.toLowerCase()}__${library}__${trackName.toLowerCase()}`;
+  const cached = artistServerCache.get(cacheKey);
+  if (cached && (Date.now() - cached.timestamp < ARTIST_CACHE_TTL) && cached.data.results && cached.data.results.length > 0) {
+    return res.json(cached.data);
+  }
+
+  try {
+    const clientId = await getSoundCloudClientId().catch(() => null);
+    let artistAvatar = null;
+    let tidalArtistId = null;
+    let audiusUserId = null;
+
+    // Fast profile lookup to retrieve artist avatar and IDs across TIDAL & Audius
+    await Promise.all([
+      (async () => {
+        try {
+          const tidalSearchUrl = `https://api.tidal.com/v1/search/artists?query=${encodeURIComponent(artist)}&limit=1&countryCode=US`;
+          const response = await fetch(tidalSearchUrl, {
+            headers: {
+              'x-tidal-token': TIDAL_TOKEN,
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            },
+            signal: AbortSignal.timeout(4500)
+          });
+          if (response.ok) {
+            const json = await response.json();
+            const a = (json.items || [])[0];
+            if (a) {
+              tidalArtistId = a.id;
+              if (a.picture) {
+                artistAvatar = `https://resources.tidal.com/images/${a.picture.replace(/-/g, '/')}/320x320.jpg`;
+              }
+            }
+          }
+        } catch (e) {}
+      })(),
+      (async () => {
+        try {
+          const audiusUserUrl = `${AUDIUS_BASE}/v1/users/search?query=${encodeURIComponent(artist)}&app_name=${APP_NAME}`;
+          const response = await fetch(audiusUserUrl, {
+            headers: { 'Accept': 'application/json' },
+            signal: AbortSignal.timeout(4500)
+          });
+          if (response.ok) {
+            const json = await response.json();
+            const u = (json.data || [])[0];
+            if (u) {
+              audiusUserId = u.id;
+              if (!artistAvatar && u.profile_picture) {
+                artistAvatar = u.profile_picture['480x480'] || u.profile_picture['150x150'] || u.profile_picture['1000x1000'] || null;
+              }
+            }
+          }
+        } catch (e) {}
+      })(),
+      (async () => {
+        try {
+          const scUserUrl = `https://api-v2.soundcloud.com/search/users?q=${encodeURIComponent(artist)}&client_id=${clientId}&limit=1`;
+          const response = await fetch(scUserUrl, { signal: AbortSignal.timeout(4500) });
+          if (response.ok) {
+            const json = await response.json();
+            const u = (json.collection || [])[0];
+            if (u && u.avatar_url && !u.avatar_url.includes('default_avatar')) {
+              const scAvatar = u.avatar_url.replace('-large.', '-t300x300.');
+              if (!artistAvatar) artistAvatar = scAvatar;
+            }
+          }
+        } catch (e) {}
+      })()
+    ]);
+
+    const searchQuery = trackName ? `${artist} ${trackName}` : artist;
+
+    // 1. TIDAL Promise
+    const tidalPromise = (async () => {
+      if (library !== 'all' && library !== 'tidal') return [];
+      try {
+        let items = [];
+        const seenIds = new Set();
+
+        if (!trackName && tidalArtistId) {
+          try {
+            const topTracksUrl = `https://api.tidal.com/v1/artists/${tidalArtistId}/toptracks?limit=${limit}&countryCode=US`;
+            const topResp = await fetch(topTracksUrl, {
+              headers: {
+                'x-tidal-token': TIDAL_TOKEN,
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+              },
+              signal: AbortSignal.timeout(5000)
+            });
+            if (topResp.ok) {
+              const topJson = await topResp.json();
+              (topJson.items || []).forEach(t => {
+                if (t && t.id && !seenIds.has(t.id)) {
+                  seenIds.add(t.id);
+                  items.push(t);
+                }
+              });
+            }
+          } catch (e) {}
+        }
+
+        // Search tracks for additional singles, collaborations, versions or remixes
+        const searchTracksUrl = `https://api.tidal.com/v1/search/tracks?query=${encodeURIComponent(searchQuery)}&limit=${limit}&countryCode=US`;
+        const searchResp = await fetch(searchTracksUrl, {
+          headers: {
+            'x-tidal-token': TIDAL_TOKEN,
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+          },
+          signal: AbortSignal.timeout(5000)
+        });
+        if (searchResp.ok) {
+          const sJson = await searchResp.json();
+          (sJson.items || []).forEach(t => {
+            if (t && t.id && !seenIds.has(t.id)) {
+              seenIds.add(t.id);
+              items.push(t);
+            }
+          });
+        }
+
+        return items.map(formatTidalTrack).filter(Boolean);
+      } catch (e) {
+        return [];
+      }
+    })();
+
+    // 2. Audius Promise
+    const audiusPromise = (async () => {
+      if (library !== 'all' && library !== 'audius') return [];
+      try {
+        let items = [];
+        const seenIds = new Set();
+
+        if (!trackName && audiusUserId) {
+          try {
+            const userTracksUrl = `${AUDIUS_BASE}/v1/users/${audiusUserId}/tracks?app_name=${APP_NAME}`;
+            const utResp = await fetch(userTracksUrl, { signal: AbortSignal.timeout(5000) });
+            if (utResp.ok) {
+              const utJson = await utResp.json();
+              (utJson.data || []).forEach(t => {
+                if (t && t.id && !seenIds.has(t.id)) {
+                  seenIds.add(t.id);
+                  items.push(t);
+                }
+              });
+            }
+          } catch (e) {}
+        }
+
+        // Search tracks for catalog releases, remix productions & related tracks
+        const sUrl = `${AUDIUS_BASE}/v1/tracks/search?query=${encodeURIComponent(searchQuery)}&limit=${limit}&app_name=${APP_NAME}`;
+        const sResp = await fetch(sUrl, { signal: AbortSignal.timeout(5000) });
+        if (sResp.ok) {
+          const sJson = await sResp.json();
+          (sJson.data || []).forEach(t => {
+            if (t && t.id && !seenIds.has(t.id)) {
+              seenIds.add(t.id);
+              items.push(t);
+            }
+          });
+        }
+
+        return items.map(formatAudiusTrack).filter(Boolean);
+      } catch (e) {
+        return [];
+      }
+    })();
+
+    // 3. SoundCloud Promise
+    const soundcloudPromise = (async () => {
+      if (library !== 'all' && library !== 'soundcloud') return [];
+      try {
+        const scLimit = Math.max(limit * 2, 50);
+        const url = `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(searchQuery)}&client_id=${clientId}&limit=${scLimit}`;
+        const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) return [];
+        const json = await response.json();
+        return (json.collection || [])
+          .map(formatSoundCloudTrack)
+          .filter(Boolean)
+          .slice(0, limit);
+      } catch (e) {
+        return [];
+      }
+    })();
+
+    // 4. Deezer Promise
+    const deezerPromise = (async () => {
+      if (library !== 'all' && library !== 'deezer') return [];
+      try {
+        const url = `https://api.deezer.com/search?q=${encodeURIComponent(searchQuery)}&limit=${limit}`;
+        const response = await fetch(url, { 
+          headers: { 'Accept-Language': 'en-US,en;q=0.9', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+          signal: AbortSignal.timeout(5000) 
+        });
+        if (!response.ok) return [];
+        const json = await response.json();
+        return (json.data || []).map(formatDeezerTrack).filter(Boolean);
+      } catch (e) {
+        return [];
+      }
+    })();
+
+    const [tidalTracks, audiusTracks, scTracks, dzTracks] = await Promise.all([tidalPromise, audiusPromise, soundcloudPromise, deezerPromise]);
+
+    let merged = [];
+    if (library === 'tidal') {
+      merged = tidalTracks;
+    } else if (library === 'audius') {
+      merged = audiusTracks;
+    } else if (library === 'soundcloud') {
+      merged = scTracks;
+    } else if (library === 'deezer') {
+      merged = dzTracks;
+    } else {
+      // Merged round-robin from all four sources
+      const maxLen = Math.max(tidalTracks.length, scTracks.length, audiusTracks.length, dzTracks.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (tidalTracks[i]) merged.push(tidalTracks[i]);
+        if (dzTracks[i]) merged.push(dzTracks[i]);
+        if (scTracks[i]) merged.push(scTracks[i]);
+        if (audiusTracks[i]) merged.push(audiusTracks[i]);
+      }
+    }
+
+    // De-duplicate tracks by track id
+    const finalTracks = [];
+    const seenIds = new Set();
+    for (const t of merged) {
+      if (!seenIds.has(t.id)) {
+        seenIds.add(t.id);
+        finalTracks.push(t);
+      }
+    }
+
+    // If profile avatar was not found, pick highest quality artwork from artist releases
+    if (!artistAvatar && finalTracks.length > 0) {
+      const trackWithArt = finalTracks.find(t => t.artwork && !t.artwork.includes('placeholder'));
+      if (trackWithArt) {
+        artistAvatar = trackWithArt.artwork || trackWithArt.artworkSmall;
+      }
+    }
+
+    const responseData = {
+      artist,
+      avatar: artistAvatar || null,
+      library,
+      trackName: trackName || null,
+      results: finalTracks,
+      counts: {
+        total: finalTracks.length,
+        tidal: tidalTracks.length,
+        audius: audiusTracks.length,
+        soundcloud: scTracks.length,
+        deezer: dzTracks.length
+      }
+    };
+
+    if (finalTracks.length > 0) {
+      artistServerCache.set(cacheKey, { timestamp: Date.now(), data: responseData });
+    }
+
+    return res.json(responseData);
+  } catch (err) {
+    console.error('API /api/artist error:', err);
+    if (cached && cached.data) {
+      return res.json(cached.data);
+    }
+    return res.json({
+      artist,
+      avatar: null,
+      library,
+      trackName: trackName || null,
+      results: [],
+      counts: { total: 0, tidal: 0, audius: 0, soundcloud: 0 }
+    });
+  }
+});
+
+// 4. Lyrics API proxy (LRCLIB)
+app.get('/api/lyrics', async (req, res) => {
+  const { title, artist, duration } = req.query;
+  if (!title || !artist) {
+    return res.json({ lyrics: null });
+  }
+
+  try {
+    const cleanTitle = title.replace(/\(.*?\)|\[.*?\]/g, '').trim();
+    const cleanArtist = artist.split(',')[0].split('&')[0].trim();
+
+    let url = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(cleanArtist)}&track_name=${encodeURIComponent(cleanTitle)}`;
+    if (duration) {
+      url += `&duration=${Math.round(parseInt(duration, 10) / 1000)}`;
+    }
+
+    let response = await fetch(url, {
+      headers: { 'User-Agent': 'Musicfy/1.0 (https://github.com/musicfy-player)' }
+    });
+
+    if (response.status === 404) {
+      let searchResp = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(cleanArtist + ' ' + cleanTitle)}`, {
+        headers: { 'User-Agent': 'Musicfy/1.0 (https://github.com/musicfy-player)' }
+      });
+      let list = searchResp.ok ? await searchResp.json() : [];
+      if (!list || list.length === 0) {
+        const trackResp = await fetch(`https://lrclib.net/api/search?track_name=${encodeURIComponent(cleanTitle)}`, {
+          headers: { 'User-Agent': 'Musicfy/1.0 (https://github.com/musicfy-player)' }
+        });
+        if (trackResp.ok) list = await trackResp.json();
+      }
+      if (list && list.length > 0) {
+        const durSec = duration ? Math.round(parseInt(duration, 10) / 1000) : 0;
+        const best = list.find(item => item.syncedLyrics && durSec > 0 && Math.abs((item.duration || 0) - durSec) <= 8) || list[0];
+        if (best.plainLyrics || best.syncedLyrics) {
+          return res.json({
+            lyrics: best.plainLyrics || best.syncedLyrics,
+            synced: best.syncedLyrics || null
+          });
+        }
+      }
+      return res.json({ lyrics: null });
+    }
+
+    if (response.ok) {
+      const data = await response.json();
+
+
+    return res.json({
+        lyrics: data.plainLyrics || data.syncedLyrics || null,
+        synced: data.syncedLyrics || null
+      });
+    }
+
+    res.json({ lyrics: null });
+  } catch (err) {
+    console.error('Lyrics fetch error:', err.message);
+    res.json({ lyrics: null });
+  }
+});
+
+// --- Test Bridge API (Antigravity <-> ZCode Collaboration) ---
+const TEST_BRIDGE_DIR = path.join(BASE_DIR, '.test_bridge');
+if (!fs.existsSync(TEST_BRIDGE_DIR)) {
+  try { fs.mkdirSync(TEST_BRIDGE_DIR, { recursive: true }); } catch (e) {}
+}
+
+app.get('/api/test-bridge/pending', (req, res) => {
+  const reqFile = path.join(TEST_BRIDGE_DIR, 'test_requests.json');
+  if (fs.existsSync(reqFile)) {
+    try {
+      const data = JSON.parse(fs.readFileSync(reqFile, 'utf8'));
+      return res.json({ status: 'ok', data });
+    } catch (e) {
+      return res.status(500).json({ error: 'Failed to read test requests' });
+    }
+  }
+  res.json({ status: 'empty', data: null });
+});
+
+app.post('/api/test-bridge/results', express.json(), (req, res) => {
+  const resFile = path.join(TEST_BRIDGE_DIR, 'test_results.json');
+  try {
+    fs.writeFileSync(resFile, JSON.stringify(req.body, null, 2), 'utf8');
+    return res.json({ status: 'ok', message: 'Test results stored successfully' });
+  } catch (e) {
+    return res.status(500).json({ error: 'Failed to write test results' });
+  }
+});
+
+app.get('/api/test-bridge/results', (req, res) => {
+  const resFile = path.join(TEST_BRIDGE_DIR, 'test_results.json');
+  if (fs.existsSync(resFile)) {
+    try {
+      const data = JSON.parse(fs.readFileSync(resFile, 'utf8'));
+      return res.json({ status: 'ok', data });
+    } catch (e) {
+      return res.status(500).json({ error: 'Failed to read test results' });
+    }
+  }
+  res.json({ status: 'empty', data: null });
+});
+
+// --- Spotify-style Canvas & YouTube Shorts Looping Music Video API ---
+const CANVAS_CACHE_FILE = path.join(BASE_DIR, 'canvas_cache.json');
+const CANVAS_MEDIA_DIR = path.join(BASE_DIR, 'public', 'canvas_media');
+if (!fs.existsSync(CANVAS_MEDIA_DIR)) {
+  fs.mkdirSync(CANVAS_MEDIA_DIR, { recursive: true });
+}
+const canvasCache = new Map();
+const { Ytdl } = require('@distube/ytdl-core');
+const ytdl = new Ytdl();
+
+
+// Load cached canvases from disk
+if (fs.existsSync(CANVAS_CACHE_FILE)) {
+  try {
+    const raw = fs.readFileSync(CANVAS_CACHE_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    for (const [k, v] of Object.entries(parsed)) {
+      canvasCache.set(k, v);
+    }
+    console.log(`[Canvas] Loaded ${canvasCache.size} cached visuals from disk.`);
+  } catch (e) {
+    console.warn('[Canvas] Could not read canvas cache:', e.message);
+  }
+}
+
+function saveCanvasCache() {
+  try {
+    const obj = {};
+    for (const [k, v] of canvasCache.entries()) {
+      obj[k] = v;
+    }
+    fs.writeFileSync(CANVAS_CACHE_FILE, JSON.stringify(obj, null, 2), 'utf8');
+  } catch (e) {
+    console.warn('[Canvas] Could not save canvas cache:', e.message);
+  }
+}
+
+function generateCanvasQueryCandidates(title, artist) {
+  const queries = [];
+  const rawTitle = (title || '').trim();
+  const rawArtist = (artist || '').trim();
+
+  let coreTitle = rawTitle
+    .replace(/^(?:y2mate(?:\.[a-z0-9]+)?\s*[-_]?\s*)/gi, '')
+    .replace(/\s*[\(\[](?:feat\.?|ft\.?|featuring|with)[^\)\]]*[\)\]]/gi, '')
+    .replace(/\s*(?:feat\.?|ft\.?|featuring)\s+.*$/gi, '')
+    .replace(/\s*[\(\[](?:official\s*(?:video|audio|music\s*video|lyric\s*video|visualizer)?)[^\)\]]*[\)\]]/gi, '')
+    .replace(/\s*[\(\[](?:lyrics?|audio|video|visualizer)[^\)\]]*[\)\]]/gi, '')
+    .replace(/\s*[\(\[](?:slowed(?:\s*\+\s*reverb)?|sped\s*up|remix|edit|tiktok|nightcore|original mix)[^\)\]]*[\)\]]/gi, '')
+    .replace(/\s*-\s*(?:slowed(?:\s*\+\s*reverb)?|sped\s*up|remix|edit|tiktok|nightcore).*$/gi, '')
+    .replace(/\s*-\s*(?:official\s*video|music\s*video).*$/gi, '')
+    .replace(/\s*(?:out now!?|free download!?|free dl!?)/gi, '')
+    .trim();
+
+  let primaryArtist = rawArtist
+    .replace(/,\s*.*/, '')
+    .replace(/&.*/, '')
+    .replace(/\s+feat\..*/i, '')
+    .replace(/\s+ft\..*/i, '')
+    .trim();
+
+  if (coreTitle && primaryArtist) {
+    queries.push(`${coreTitle} ${primaryArtist}`);
+  }
+  if (rawTitle && primaryArtist && rawTitle !== coreTitle) {
+    queries.push(`${rawTitle} ${primaryArtist}`);
+  }
+  // Check if title has embedded artist "Artist - Song" or "Song - Artist"
+  if (rawTitle.includes(' - ')) {
+    const parts = rawTitle.split(' - ').map(p => p.trim());
+    if (parts.length === 2) {
+      queries.push(`${parts[1]} ${parts[0]}`);
+      queries.push(`${parts[0]} ${parts[1]}`);
+    }
+  }
+  if (coreTitle && !queries.includes(coreTitle)) {
+    queries.push(coreTitle);
+  }
+  return [...new Set(queries.filter(Boolean))];
+}
+
+function extractAndCacheVideoInBackground(videoId) {
+  if (!videoId || typeof videoId !== 'string') return;
+  const filePath = path.join(CANVAS_MEDIA_DIR, `${videoId}.mp4`);
+  if (fs.existsSync(filePath) && fs.statSync(filePath).size > 1000) return;
+
+  extractShortStreamUrl(videoId).then(streamUrl => {
+    if (!streamUrl) return;
+    fetch(streamUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      }
+    }).then(r => {
+      if (r.ok && r.body) {
+        const fileStream = fs.createWriteStream(filePath);
+        const nodeStream = Readable.fromWeb(r.body);
+        nodeStream.on('error', () => {
+          try { fileStream.destroy(); fs.unlinkSync(filePath); } catch (e) {}
+        });
+        fileStream.on('error', () => {
+          try { fs.unlinkSync(filePath); } catch (e) {}
+        });
+        fileStream.on('finish', () => {
+          console.log(`[Canvas] Proactively cached ${videoId}.mp4 to disk`);
+        });
+        nodeStream.pipe(fileStream);
+      }
+    }).catch(() => {});
+  }).catch(() => {});
+}
+
+async function fetchSpotifyCanvasFromCDN(trackId) {
+  try {
+    const res = await fetch(`https://spotify-canva.vercel.app/api/canvas?trackId=${trackId}`, {
+      signal: AbortSignal.timeout(2500)
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const c = data?.canvasesList?.[0];
+    if (c && c.canvasUrl && c.canvasUrl.startsWith('https://canvaz.scdn.co/')) {
+      return c.canvasUrl;
+    }
+  } catch (e) {}
+  return null;
+}
+
+async function extractShortStreamUrl(videoIdOrUrl) {
+  try {
+    const vid = videoIdOrUrl.replace(/^.*(?:shorts\/|v=|\/)/, '').replace(/\.mp4$/i, '').trim();
+    const targetUrl = `https://www.youtube.com/watch?v=${vid}`;
+    const info = await ytdl.getInfo(targetUrl);
+    const formats = info.formats.filter(f => f.hasVideo && (f.container === 'mp4' || (f.mimeType && f.mimeType.includes('video/mp4'))));
+    const format = formats.find(f => f.qualityLabel?.includes('360')) ||
+                   formats.find(f => f.qualityLabel?.includes('480')) ||
+                   formats.find(f => f.qualityLabel?.includes('720')) ||
+                   formats[0];
+    return format?.url || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function searchYouTubeShorts(query) {
+  try {
+    const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
+    const r = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9'
+      }
+    });
+    const text = await r.text();
+    const shortsMatches = [...text.matchAll(/\/shorts\/([a-zA-Z0-9_-]{11})/g)];
+    const shortsIds = [...new Set(shortsMatches.map(m => m[1]))];
+    if (shortsIds.length > 0) return shortsIds[0];
+    const vidMatches = [...text.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)];
+    const vidIds = [...new Set(vidMatches.map(m => m[1]))];
+    return vidIds.length > 0 ? vidIds[0] : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function resolveYouTubeShortVideo(title, artist) {
+  const candidates = generateCanvasQueryCandidates(title, artist);
+  for (const q of candidates) {
+    const searchQueries = [`${q} shorts`, `${q} #shorts`, `${q} official video`];
+    for (const query of searchQueries) {
+      try {
+        const vid = await searchYouTubeShorts(query);
+        if (vid && typeof vid === 'string' && vid.length === 11) {
+          extractAndCacheVideoInBackground(vid);
+          return vid;
+        }
+      } catch (e) {}
+    }
+  }
+  return null;
+}
+
+// Media proxy/server for cached YouTube Shorts video loops
+app.get('/api/canvas-media/:filename', async (req, res) => {
+  const filename = req.params.filename;
+  const filePath = path.join(CANVAS_MEDIA_DIR, filename);
+
+  if (fs.existsSync(filePath) && fs.statSync(filePath).size > 1000) {
+    return res.sendFile(filePath, (err) => {
+      if (err && !res.headersSent) {
+        if (err.statusCode === 416 || err.code === 'ERR_RANGE_NOT_SATISFIABLE') {
+          return res.status(416).end();
+        }
+        res.status(err.status || 500).end();
+      }
+    });
+  }
+
+  const videoId = filename.replace(/\.mp4$/i, '');
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+    return res.status(400).send('Invalid video id');
+  }
+
+  try {
+    const streamUrl = await extractShortStreamUrl(videoId);
+    if (!streamUrl) {
+      return res.status(404).send('Stream not available');
+    }
+
+    const remoteRes = await fetch(streamUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      }
+    });
+    if (!remoteRes.ok) return res.status(502).send('Error from upstream');
+
+    const contentType = remoteRes.headers.get('content-type') || 'video/mp4';
+    const contentLength = remoteRes.headers.get('content-length');
+    const headers = { 'Content-Type': contentType };
+    if (contentLength) headers['Content-Length'] = contentLength;
+    res.writeHead(200, headers);
+
+    const nodeStream = Readable.fromWeb(remoteRes.body);
+    const fileOut = fs.createWriteStream(filePath);
+
+    nodeStream.on('data', chunk => {
+      try { fileOut.write(chunk); } catch (e) {}
+    });
+    nodeStream.on('end', () => {
+      try { fileOut.end(); } catch (e) {}
+    });
+    nodeStream.on('error', () => {
+      try { fileOut.destroy(); fs.unlinkSync(filePath); } catch (e) {}
+    });
+    fileOut.on('error', () => {
+      try { fs.unlinkSync(filePath); } catch (e) {}
+    });
+
+    req.on('close', () => {
+      try { nodeStream.destroy(); } catch (e) {}
+    });
+
+    nodeStream.pipe(res);
+  } catch (err) {
+    if (!res.headersSent) {
+      res.status(500).send('Streaming error: ' + err.message);
+    }
+  }
+});
+
+app.get('/api/canvas', async (req, res) => {
+  const title = (req.query.title || '').trim();
+  const artist = (req.query.artist || '').trim();
+  const directTrackId = (req.query.trackId || '').trim();
+
+  if (!title && !artist && !directTrackId) {
+    return res.status(400).json({ success: false, error: 'Missing title/artist or trackId' });
+  }
+
+  const proto = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : (req.protocol || 'http'));
+  const host = req.headers['x-forwarded-host'] || req.get('host') || '127.0.0.1:3000';
+  const baseUrl = `${proto}://${host}`;
+
+  function formatCanvasUrl(rawUrl) {
+    if (!rawUrl) return null;
+    if (rawUrl.startsWith('https://canvaz.scdn.co/')) return rawUrl;
+    const mediaMatch = rawUrl.match(/\/api\/canvas-media\/([a-zA-Z0-9_.-]+\.mp4)/);
+    if (mediaMatch) {
+      return `${baseUrl}/api/canvas-media/${mediaMatch[1]}`;
+    }
+    if (rawUrl.startsWith('/api/')) {
+      return `${baseUrl}${rawUrl}`;
+    }
+    return rawUrl;
+  }
+
+  const cacheKey = directTrackId ? `id_${directTrackId}` : `${artist.toLowerCase()}_${title.toLowerCase()}`;
+  if (canvasCache.has(cacheKey)) {
+    const cached = canvasCache.get(cacheKey);
+    const formatted = formatCanvasUrl(cached);
+    return res.json({ success: !!formatted, canvasUrl: formatted });
+  }
+
+  try {
+    // 1. Direct Spotify trackId if provided
+    if (directTrackId) {
+      const c = await fetchSpotifyCanvasFromCDN(directTrackId);
+      if (c) {
+        canvasCache.set(cacheKey, c);
+        saveCanvasCache();
+        return res.json({ success: true, canvasUrl: c, source: 'spotify' });
+      }
+    }
+
+    // 2. High-speed YouTube Shorts / Looping Music Video resolution
+    const ytShortId = await resolveYouTubeShortVideo(title, artist);
+    if (ytShortId) {
+      const mediaRelPath = `/api/canvas-media/${ytShortId}.mp4`;
+      canvasCache.set(cacheKey, mediaRelPath);
+      saveCanvasCache();
+      return res.json({ success: true, canvasUrl: `${baseUrl}${mediaRelPath}`, source: 'youtube_short' });
+    }
+
+    // No visual loop found from either Spotify Canvas or YouTube Shorts (do not poison cache with null)
+    return res.json({ success: false, canvasUrl: null });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- App Auto-Update API ---
+app.get('/api/app-version', (req, res) => {
+  const versionFile = path.join(BASE_DIR, 'public', 'version.json');
+  if (fs.existsSync(versionFile)) {
+    try {
+      const vData = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
+      const apkPath = path.join(BASE_DIR, 'public', 'Musicfy.apk');
+      if (fs.existsSync(apkPath)) {
+        try {
+          const stats = fs.statSync(apkPath);
+          vData.apkSize = stats.size;
+        } catch (e) {}
+      }
+      return res.json(vData);
+    } catch (e) {}
+  }
+
+  const apkPath = path.join(BASE_DIR, 'public', 'Musicfy.apk');
+  let apkSize = 0;
+  let lastModified = Date.now();
+  if (fs.existsSync(apkPath)) {
+    try {
+      const stats = fs.statSync(apkPath);
+      apkSize = stats.size;
+      lastModified = stats.mtimeMs;
+    } catch (e) {}
+  }
+
+  const protocol = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
+  const host = req.headers['x-forwarded-host'] || req.get('host') || 'musicfyapp.live';
+  const fullApkUrl = `${protocol}://${host}/Musicfy.apk`;
+
+  res.json({
+    versionCode: 20,
+    versionName: '1.0.19',
+    apkUrl: fullApkUrl,
+    title: 'New Update Available',
+    message: 'Musicfy v1.0.19 is ready with Real-time Two-Stage Carousel Swiping, Instant Cloud Video Resolution, and Zero-Stutter Playback.',
+    releaseNotes: '• Real-Time Carousel Swiping: When dragging left or right, the next or previous track album jacket and spinning vinyl disc enter and join the screen in real-time, following your finger smoothly before snapping into center.\n• Live Cloud Video Resolution: Looping YouTube Shorts and Spotify Canvases are served via active HTTPS tunnel with zero local IP dependency. Tapping the disc gives immediate visual feedback and resolves videos reliably.\n• 0ms Instant Audio Skipping: Proactively resolves and caches audio streams for both next and previous tracks simultaneously, eliminating switching delay.\n• App-Wide Batch Image Preloading: 12-thread parallel image engine pre-caches track artworks and artist avatars on Home, Search, and Queue tabs for instantaneous 60fps scrolling.',
+    apkSize: apkSize,
+    publishedAt: lastModified
+  });
+});
+
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => {
+    console.log('\n  Musicfy running at http://localhost:' + PORT + '\n');
+  });
+}
+
+module.exports = app;

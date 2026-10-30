@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="circleBg" cx="50%" cy="20%" r="80%">
+      <stop offset="0%" stop-color="#223550" />
+      <stop offset="55%" stop-color="#0E1726" />
+      <stop offset="100%" stop-color="#060B12" />
+    </radialGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#80FF44" />
+      <stop offset="50%" stop-color="#00E5FF" />
+      <stop offset="100%" stop-color="#5B42F3" />
+    </linearGradient>
+    <linearGradient id="w1" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1EF59B" />
+      <stop offset="50%" stop-color="#4DFF79" />
+      <stop offset="100%" stop-color="#9EFF3B" />
+    </linearGradient>
+    <linearGradient id="w2" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#18E2B5" />
+      <stop offset="50%" stop-color="#00E5FF" />
+      <stop offset="100%" stop-color="#29FFC6" />
+    </linearGradient>
+    <linearGradient id="w3" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6B2CF5" />
+      <stop offset="55%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#00E1FF" />
+    </linearGradient>
+    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="7" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Circular Base with Glowing Neon Border -->
+  <circle cx="256" cy="256" r="236" fill="url(#circleBg)" stroke="url(#ringGrad)" stroke-width="8" filter="url(#glow)" />
+
+  <!-- 3 Tapered Dynamic Musicfy Waves -->
+  <g filter="url(#glow)">
+    <path d="M 118 346 C 160 332, 184 294, 206 242 C 226 192, 252 156, 304 132 C 268 162, 248 200, 228 250 C 206 306, 172 338, 118 346 Z" fill="url(#w1)" />
+    <path d="M 148 382 C 200 364, 230 318, 256 254 C 282 190, 312 150, 378 122 C 334 158, 306 202, 280 266 C 254 334, 214 372, 148 382 Z" fill="url(#w2)" />
+    <path d="M 224 388 C 266 374, 290 336, 312 286 C 332 238, 360 206, 412 184 C 376 212, 354 248, 334 296 C 312 348, 278 380, 224 388 Z" fill="url(#w3)" />
+  </g>
+</svg>

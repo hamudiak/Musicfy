@@ -1,0 +1,10 @@
+{
+  "versionCode": 17,
+  "versionName": "1.0.16",
+  "apkUrl": "https://files.catbox.moe/vgnzu7.apk",
+  "title": "New Update Available",
+  "message": "Musicfy v1.0.16 is ready with 1:1 Spotify Canvas looping videos, instant pre-caching, favorites uncache fix, and automatic offline downloads.",
+  "releaseNotes": "• 1:1 Spotify Canvas Looping Videos: Tap the spinning disc or album cover to transition seamlessly to the genuine vertical looping Canvas video directly from Spotify CDN (canvaz.scdn.co) playing under player controls.\n• Battery & Performance Optimization: The spinning disc automatically pauses while looping video is playing to reduce CPU/GPU load, and resumes spinning when swapped back.\n• Lookahead Pre-Caching: Looping videos are instantly pre-cached to local disk in the background for both the current track and the next track in queue, ensuring 0ms transitions.\n• Favorites Offline Auto-Download: Liking any track anywhere in the app (Home, Search, Player, Artist, Recents) now immediately starts downloading the audio file if \"Play all offline\" is active.\n• Favorites Unlove & Uncache Fix: Unfavoriting a track on the Favorites tab now cleanly removes it and deletes all local offline cached audio files.\n• Home Screen Startup: Home feed renders immediately from fast disk cache without auto-refreshing on launch unless explicitly swiped down to refresh.",
+  "apkSize": 7759835,
+  "publishedAt": 1793322696980
+}

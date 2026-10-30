@@ -1,0 +1,15 @@
+node_modules/
+*.apk
+*.zip
+cloudflared.exe
+.test_bridge/
+.zcode/
+*.log
+android/
+rea/
+photo_*.jpg
+test_*.js
+check_*.js
+clean_cache.js
+*.keystore
+push_to_github.bat
