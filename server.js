@@ -32,6 +32,47 @@ async function getSoundCloudClientId(force = false) {
   }
 }
 
+// URL normalization middleware for Vercel Serverless environment
+app.use((req, res, next) => {
+  if (req.url.startsWith('/index.js')) {
+    const rawUrl = req.headers['x-matched-path'] || req.headers['x-forwarded-uri'] || '';
+    if (rawUrl && rawUrl !== '/index.js') {
+      const qIdx = req.url.indexOf('?');
+      req.url = rawUrl + (qIdx !== -1 ? req.url.slice(qIdx) : '');
+    } else {
+      const qIdx = req.url.indexOf('?');
+      const query = qIdx !== -1 ? req.url.slice(qIdx) : '';
+      if (req.query.q || req.url.includes('q=')) {
+        req.url = '/api/search' + query;
+      } else if (req.url.includes('media_url') || req.url.includes('sc_')) {
+        req.url = '/api/sc-stream' + query;
+      } else if (req.url.includes('tidal')) {
+        req.url = '/api/tidal-stream' + query;
+      } else if (req.url.includes('deezer')) {
+        req.url = '/api/deezer-stream' + query;
+      }
+    }
+  }
+
+  // If path arrives without /api prefix
+  if (!req.url.startsWith('/api/') && (
+    req.url.startsWith('/search') ||
+    req.url.startsWith('/sc-stream') ||
+    req.url.startsWith('/tidal-stream') ||
+    req.url.startsWith('/deezer-stream') ||
+    req.url.startsWith('/audius-stream') ||
+    req.url.startsWith('/yt-stream') ||
+    req.url.startsWith('/version') ||
+    req.url.startsWith('/canvas') ||
+    req.url.startsWith('/artist') ||
+    req.url.startsWith('/trending') ||
+    req.url.startsWith('/track')
+  )) {
+    req.url = '/api' + req.url;
+  }
+  next();
+});
+
 // Serve static frontend files
 app.use(express.static(path.join(BASE_DIR, 'public')));
 
@@ -313,7 +354,11 @@ app.get('/api/search', async (req, res) => {
         }
       })();
 
-      const [auArtists, scArtists, tdArtists, dzArtists] = await Promise.all([audiusAuthorPromise, scAuthorPromise, tidalAuthorPromise, deezerAuthorPromise]);
+      const authorResults = await Promise.allSettled([audiusAuthorPromise, scAuthorPromise, tidalAuthorPromise, deezerAuthorPromise]);
+      const auArtists = authorResults[0].status === 'fulfilled' ? authorResults[0].value : [];
+      const scArtists = authorResults[1].status === 'fulfilled' ? authorResults[1].value : [];
+      const tdArtists = authorResults[2].status === 'fulfilled' ? authorResults[2].value : [];
+      const dzArtists = authorResults[3].status === 'fulfilled' ? authorResults[3].value : [];
 
       const mergedArtists = [];
       const seenNames = new Set();
@@ -415,7 +460,11 @@ app.get('/api/search', async (req, res) => {
     })();
 
     // Execute in parallel with safety across all 4 libraries
-    const [audiusTracks, soundcloudTracks, tidalTracks, deezerTracks] = await Promise.all([audiusPromise, soundcloudPromise, tidalPromise, deezerPromise]);
+    const trackResults = await Promise.allSettled([audiusPromise, soundcloudPromise, tidalPromise, deezerPromise]);
+    const audiusTracks = trackResults[0].status === 'fulfilled' ? trackResults[0].value : [];
+    const soundcloudTracks = trackResults[1].status === 'fulfilled' ? trackResults[1].value : [];
+    const tidalTracks = trackResults[2].status === 'fulfilled' ? trackResults[2].value : [];
+    const deezerTracks = trackResults[3].status === 'fulfilled' ? trackResults[3].value : [];
 
     // Interleave/merge results seamlessly from requested libraries
     let merged = [];
