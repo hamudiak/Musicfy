@@ -1,10 +1,10 @@
 {
-  "versionCode": 28,
-  "versionName": "1.0.28",
+  "versionCode": 30,
+  "versionName": "1.0.30",
   "apkUrl": "https://musicfyapp.live/musicfy.apk",
   "title": "New Update Available",
-  "message": "Musicfy v1.0.28: 6-Library Multi-Catalog Integration (Apple Music, Spotify, TIDAL, Deezer, SoundCloud, Audius) with Zero-Auth Web Pathfinder Engine.",
-  "releaseNotes": "• 6th Music Library Added (Spotify): Seamlessly search and stream millions of tracks across official Spotify catalogs alongside Apple Music, TIDAL, Deezer, SoundCloud, and Audius.\n• Zero-Auth Web Pathfinder GraphQL: Blazing-fast catalog resolution directly from official endpoints with zero user login, zero credentials, and 100% free unlimited listening.\n• Dynamic Multi-Library Filters: Instantly toggle between All Libraries, Apple Music, Spotify, TIDAL, Deezer, SoundCloud, and Audius on Web and Android APK.\n• Synced In-App APK Updates: Single-click direct download always provides the latest release.",
-  "apkSize": 7576946,
-  "publishedAt": 1793402830000
+  "message": "Musicfy v1.0.30: 6-Library Multi-Catalog Integration (Apple Music, Spotify, TIDAL, Deezer, SoundCloud, Audius) with Zero-Auth Web Pathfinder Engine.",
+  "releaseNotes": "• 6th Music Library Added (Spotify): Seamlessly search and stream millions of tracks across official Spotify catalogs alongside Apple Music, TIDAL, Deezer, SoundCloud, and Audius.\n• Zero-Auth Web Pathfinder GraphQL: Blazing-fast catalog resolution directly from official endpoints with zero user login, zero credentials, and 100% free unlimited listening.\n• Dynamic Multi-Library Filters: Instantly toggle between All Libraries, Apple Music, Spotify, TIDAL, Deezer, SoundCloud, and Audius on Web and Android APK.\n• Upgraded Build & Manifest Version: Increased to build 30 (v1.0.30) to resolve package installer version upgrade checks seamlessly.",
+  "apkSize": 7576950,
+  "publishedAt": 1793403370000
 }
