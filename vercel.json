@@ -4,6 +4,14 @@
     {
       "source": "/api/(.*)",
       "destination": "/api"
+    },
+    {
+      "source": "/download-apk",
+      "destination": "/api"
+    },
+    {
+      "source": "/apk",
+      "destination": "/api"
     }
   ]
 }

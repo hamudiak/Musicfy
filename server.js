@@ -50,6 +50,10 @@ app.use((req, res, next) => {
         req.url = '/api/tidal-stream' + query;
       } else if (req.url.includes('deezer')) {
         req.url = '/api/deezer-stream' + query;
+      } else if (req.url.includes('download-apk') || req.url.includes('/apk')) {
+        req.url = '/api/download-apk' + query;
+      } else if (req.url.includes('app-version')) {
+        req.url = '/api/app-version' + query;
       }
     }
   }
@@ -66,7 +70,9 @@ app.use((req, res, next) => {
     req.url.startsWith('/canvas') ||
     req.url.startsWith('/artist') ||
     req.url.startsWith('/trending') ||
-    req.url.startsWith('/track')
+    req.url.startsWith('/track') ||
+    req.url.startsWith('/download-apk') || req.url.startsWith('/apk') ||
+    req.url.startsWith('/app-version')
   )) {
     req.url = '/api' + req.url;
   }
@@ -1559,8 +1565,9 @@ app.get('/api/canvas', async (req, res) => {
   }
 });
 
-// --- App Auto-Update API ---
-app.get('/api/app-version', (req, res) => {
+// --- App Auto-Update API (Always fresh metadata) ---
+app.get(['/api/app-version', '/app-version'], (req, res) => {
+  res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
   const versionFile = path.join(BASE_DIR, 'public', 'version.json');
   if (fs.existsSync(versionFile)) {
     try {
@@ -1592,15 +1599,54 @@ app.get('/api/app-version', (req, res) => {
   const fullApkUrl = `${protocol}://${host}/Musicfy.apk`;
 
   res.json({
-    versionCode: 20,
-    versionName: '1.0.19',
+    versionCode: 27,
+    versionName: '1.0.26',
     apkUrl: fullApkUrl,
     title: 'New Update Available',
-    message: 'Musicfy v1.0.19 is ready with Real-time Two-Stage Carousel Swiping, Instant Cloud Video Resolution, and Zero-Stutter Playback.',
-    releaseNotes: '• Real-Time Carousel Swiping: When dragging left or right, the next or previous track album jacket and spinning vinyl disc enter and join the screen in real-time, following your finger smoothly before snapping into center.\n• Live Cloud Video Resolution: Looping YouTube Shorts and Spotify Canvases are served via active HTTPS tunnel with zero local IP dependency. Tapping the disc gives immediate visual feedback and resolves videos reliably.\n• 0ms Instant Audio Skipping: Proactively resolves and caches audio streams for both next and previous tracks simultaneously, eliminating switching delay.\n• App-Wide Batch Image Preloading: 12-thread parallel image engine pre-caches track artworks and artist avatars on Home, Search, and Queue tabs for instantaneous 60fps scrolling.',
+    message: 'Musicfy v1.0.26 is ready.',
+    releaseNotes: '• Direct APK download and background streaming updates.',
     apkSize: apkSize,
     publishedAt: lastModified
   });
+});
+
+// --- Dynamic Android APK Download Endpoint ---
+app.get(['/api/download-apk', '/download-apk', '/api/apk', '/apk'], (req, res) => {
+  res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  try {
+    const versionFile = path.join(BASE_DIR, 'public', 'version.json');
+    let apkUrl = null;
+    let versionName = '';
+
+    if (fs.existsSync(versionFile)) {
+      try {
+        const vData = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
+        apkUrl = vData.apkUrl;
+        versionName = vData.versionName;
+      } catch (e) {
+        console.error('[Download APK] Error reading version.json:', e.message);
+      }
+    }
+
+    // If version.json points to a direct external host (e.g. Catbox, CDN, GitHub releases)
+    if (apkUrl && /^https?:\/\//i.test(apkUrl)) {
+      return res.redirect(302, apkUrl);
+    }
+
+    // Otherwise check for local Musicfy.apk in public directory
+    const localApk = path.join(BASE_DIR, 'public', 'Musicfy.apk');
+    if (fs.existsSync(localApk)) {
+      const filename = versionName ? `Musicfy-v${versionName}.apk` : 'Musicfy.apk';
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      return res.download(localApk, filename);
+    }
+
+    // Final fallback redirect to static APK
+    return res.redirect(302, apkUrl || '/Musicfy.apk');
+  } catch (err) {
+    console.error('[Download APK] Error:', err);
+    res.redirect(302, '/Musicfy.apk');
+  }
 });
 
 if (!process.env.VERCEL) {

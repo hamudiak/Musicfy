@@ -347,6 +347,7 @@ function init() {
   updateRepeatButtonUI();
   navHistory.updateButtons();
   checkWelcomeModalOnLaunch();
+  setupAndroidDownloadButton();
 }
 
 // --- Navigation Stack & History Manager ---
@@ -3578,3 +3579,34 @@ setupAndroidKeyboardHandling();
 
 // --- Boot ---
 init();
+
+
+// --- Android APK Download Sync & Tooltip Dynamic Update ---
+function setupAndroidDownloadButton() {
+  const downloadBtn = $('topbarAndroidBtn');
+  if (!downloadBtn) return;
+
+  // If already inside the native Android wrapper app, avoid displaying redundant download link
+  const isAndroidApp = window.isAndroidApp || navigator.userAgent.includes('MusicfyAndroid') || (window.androidNative != null);
+  if (isAndroidApp) {
+    downloadBtn.style.display = 'none';
+    return;
+  }
+
+  // Fetch the latest version info dynamically from /api/app-version (always synced, no stale cache)
+  fetch(`/api/app-version?_=${Date.now()}`)
+    .then(r => r.ok ? r.json() : null)
+    .then(data => {
+      if (data && data.versionName) {
+        const titleText = `Download Musicfy Android v${data.versionName} (Latest APK)`;
+        downloadBtn.title = titleText;
+        downloadBtn.setAttribute('aria-label', titleText);
+        if (data.apkUrl) {
+          downloadBtn.href = data.apkUrl;
+        }
+      }
+    })
+    .catch(err => {
+      console.warn('[Version Sync] Failed to fetch latest app version:', err);
+    });
+}
