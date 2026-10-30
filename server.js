@@ -1546,4 +1546,9 @@ if (!process.env.VERCEL) {
   });
 }
 
+app.use((err, req, res, next) => {
+  console.error('[Express Error]', err);
+  res.status(500).type('text/plain').send('Runtime Error:\n\n' + (err.stack || err.message));
+});
+
 module.exports = app;
