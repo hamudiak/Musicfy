@@ -2071,6 +2071,12 @@ body {
   border: 1px solid rgba(0, 235, 255, 0.45);
 }
 
+.source-badge.apple {
+  background: rgba(250, 36, 60, 0.2) !important;
+  color: #fa243c !important;
+  border: 1px solid rgba(250, 36, 60, 0.5) !important;
+}
+
 .source-badge.deezer {
   background: rgba(0, 160, 255, 0.2) !important;
   color: #00c0ff !important;

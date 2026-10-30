@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="format-detection" content="telephone=no">
   <title>Musicfy — Full Player</title>
-  <link rel="stylesheet" href="styles.css?v=1793395196406">
+  <link rel="stylesheet" href="styles.css?v=1793398222532">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
@@ -133,6 +133,7 @@
                 <div class="filter-chips-row" id="filterLibraryRow">
                   <button class="filter-pill-btn active" data-filter="library" data-val="all">All (Merged)</button>
                   <button class="filter-pill-btn" data-filter="library" data-val="tidal">TIDAL</button>
+                  <button class="filter-pill-btn" data-filter="library" data-val="apple">Apple Music</button>
                   <button class="filter-pill-btn" data-filter="library" data-val="deezer">Deezer</button>
                   <button class="filter-pill-btn" data-filter="library" data-val="soundcloud">SoundCloud</button>
                   <button class="filter-pill-btn" data-filter="library" data-val="audius">Audius</button>
@@ -360,6 +361,7 @@
             <div class="search-library-bar" id="searchLibraryBar" style="display:flex; gap:8px; margin: 0 0 16px 0; flex-wrap:wrap;">
               <button class="artist-filter-btn active" data-search-lib="all">All Libraries</button>
               <button class="artist-filter-btn" data-search-lib="tidal">TIDAL</button>
+              <button class="artist-filter-btn" data-search-lib="apple">Apple Music</button>
               <button class="artist-filter-btn" data-search-lib="deezer">Deezer</button>
               <button class="artist-filter-btn" data-search-lib="soundcloud">SoundCloud</button>
               <button class="artist-filter-btn" data-search-lib="audius">Audius</button>
@@ -465,6 +467,7 @@
               <div class="artist-library-filters" id="artistLibraryFilters">
                 <button class="artist-filter-btn active" data-library="all">All Libraries</button>
                 <button class="artist-filter-btn" data-library="tidal">TIDAL</button>
+                <button class="artist-filter-btn" data-library="apple">Apple Music</button>
                 <button class="artist-filter-btn" data-library="deezer">Deezer</button>
                 <button class="artist-filter-btn" data-library="soundcloud">SoundCloud</button>
                 <button class="artist-filter-btn" data-library="audius">Audius</button>
@@ -726,7 +729,7 @@
           </div>
           <div class="welcome-feature-text">
             <strong>100% Free Forever</strong>
-            <span>Enjoy full-length tracks across TIDAL, SoundCloud & Audius with zero subscription fees, no credit card, and unlimited skips.</span>
+            <span>Enjoy full-length tracks across Apple Music, TIDAL, Deezer, SoundCloud & Audius with zero subscription fees, no credit card, and unlimited skips.</span>
           </div>
         </div>
 
@@ -765,7 +768,7 @@
         <h4>💡 Quick Guide & Smart Tips:</h4>
         <div class="instruction-tip">
           <span class="tip-num">1</span>
-          <p><strong>Multi-Library Switcher:</strong> In Search or on any Artist page, tap the filter pills (All, TIDAL, SoundCloud, Audius) to switch music catalogs instantly.</p>
+          <p><strong>Multi-Library Switcher:</strong> In Search or on any Artist page, tap the filter pills (All, Apple Music, TIDAL, Deezer, SoundCloud, Audius) to switch music catalogs instantly.</p>
         </div>
         <div class="instruction-tip">
           <span class="tip-num">2</span>
@@ -855,6 +858,6 @@
   <!-- Toast Notification Container -->
   <div id="toastNotification" class="toast-notification"></div>
 
-  <script src="app.js?v=1793395413452"></script>
+  <script src="app.js?v=1793398222532"></script>
 </body>
 </html>

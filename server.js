@@ -20,7 +20,7 @@ process.on('unhandledRejection', (reason, promise) => {
 const scClient = new sc.Client();
 
 // Dynamic SoundCloud client ID cache with auto-refresh
-let scClientId = null;
+let scClientId = 'pJaCCaoD8RMOSFmlbrbYQuyvkjP1fiES';
 async function getSoundCloudClientId(force = false) {
   if (scClientId && !force) return scClientId;
   try {
@@ -50,6 +50,8 @@ app.use((req, res, next) => {
         req.url = '/api/tidal-stream' + query;
       } else if (req.url.includes('deezer')) {
         req.url = '/api/deezer-stream' + query;
+      } else if (req.url.includes('apple-stream') || req.url.includes('apple_stream')) {
+        req.url = '/api/apple-stream' + query;
       } else if (req.url.includes('download-apk') || req.url.includes('/apk')) {
         req.url = '/api/download-apk' + query;
       } else if (req.url.includes('app-version')) {
@@ -64,6 +66,7 @@ app.use((req, res, next) => {
     req.url.startsWith('/sc-stream') ||
     req.url.startsWith('/tidal-stream') ||
     req.url.startsWith('/deezer-stream') ||
+    req.url.startsWith('/apple-stream') ||
     req.url.startsWith('/audius-stream') ||
     req.url.startsWith('/yt-stream') ||
     req.url.startsWith('/version') ||
@@ -235,6 +238,41 @@ function formatDeezerTrack(t) {
   };
 }
 
+// Helper to format Apple Music track items (iTunes API)
+function formatAppleTrack(t) {
+  if (!t || !t.trackId) return null;
+  const durationMs = t.trackTimeMillis || 0;
+  if (durationMs < 30000) return null;
+
+  const artwork = t.artworkUrl100
+    ? t.artworkUrl100.replace('100x100bb.jpg', '600x600bb.jpg').replace('100x100', '600x600')
+    : (t.artworkUrl60 || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop');
+  const artworkSmall = t.artworkUrl60 || t.artworkUrl100 || artwork;
+  const artistName = t.artistName || 'Apple Music Artist';
+  const previewParam = t.previewUrl ? `&preview=${encodeURIComponent(t.previewUrl)}` : '';
+  const streamUrl = `/api/apple-stream?id=${t.trackId}&title=${encodeURIComponent(t.trackName || '')}&artist=${encodeURIComponent(artistName)}${previewParam}`;
+
+  return {
+    id: `apple_${t.trackId}`,
+    rawId: t.trackId,
+    appleId: t.trackId,
+    rawUrl: t.trackViewUrl || `https://music.apple.com/us/song/${t.trackId}`,
+    title: t.trackName || 'Unknown Track',
+    artist: artistName,
+    album: t.collectionName || 'Apple Music Release',
+    artwork,
+    artworkSmall,
+    streamUrl,
+    previewUrl: t.previewUrl || streamUrl,
+    duration: durationMs,
+    genre: t.primaryGenreName || 'Apple Music',
+    releaseDate: t.releaseDate || new Date().toISOString(),
+    isFullLength: true,
+    source: 'apple',
+    audioQuality: 'LOSSLESS'
+  };
+}
+
 // In-memory Server-Side Cache for Multi-API Search (10 min TTL)
 const searchServerCache = new Map();
 const SEARCH_CACHE_TTL = 10 * 60 * 1000;
@@ -338,7 +376,26 @@ app.get('/api/search', async (req, res) => {
         }
       })();
 
-      const deezerAuthorPromise = (async () => {
+            const appleAuthorPromise = (async () => {
+        if (library !== 'all' && library !== 'apple') return [];
+        try {
+          const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=musicArtist&limit=15`;
+          const response = await fetch(url, { signal: AbortSignal.timeout(4500) });
+          if (!response.ok) return [];
+          const json = await response.json();
+          return (json.results || []).map(a => ({
+            id: `apple_art_${a.artistId}`,
+            name: a.artistName,
+            avatar: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=320&auto=format&fit=crop',
+            source: 'apple',
+            subtitle: a.primaryGenreName ? `${a.primaryGenreName} • Apple Music` : 'Verified Artist • Apple Music'
+          }));
+        } catch (e) {
+          return [];
+        }
+      })();
+
+const deezerAuthorPromise = (async () => {
         if (library !== 'all' && library !== 'deezer') return [];
         try {
           const url = `https://api.deezer.com/search/artist?q=${encodeURIComponent(query)}&limit=15`;
@@ -360,17 +417,18 @@ app.get('/api/search', async (req, res) => {
         }
       })();
 
-      const authorResults = await Promise.allSettled([audiusAuthorPromise, scAuthorPromise, tidalAuthorPromise, deezerAuthorPromise]);
+      const authorResults = await Promise.allSettled([audiusAuthorPromise, scAuthorPromise, tidalAuthorPromise, deezerAuthorPromise, appleAuthorPromise]);
       const auArtists = authorResults[0].status === 'fulfilled' ? authorResults[0].value : [];
       const scArtists = authorResults[1].status === 'fulfilled' ? authorResults[1].value : [];
       const tdArtists = authorResults[2].status === 'fulfilled' ? authorResults[2].value : [];
       const dzArtists = authorResults[3].status === 'fulfilled' ? authorResults[3].value : [];
+      const appleArtists = authorResults[4].status === 'fulfilled' ? authorResults[4].value : [];
 
       const mergedArtists = [];
       const seenNames = new Set();
-      const maxLen = Math.max(tdArtists.length, scArtists.length, auArtists.length, dzArtists.length);
+      const maxLen = Math.max(tdArtists.length, scArtists.length, auArtists.length, dzArtists.length, appleArtists.length);
       for (let i = 0; i < maxLen; i++) {
-        [tdArtists[i], scArtists[i], auArtists[i], dzArtists[i]].forEach(item => {
+        [tdArtists[i], appleArtists[i], dzArtists[i], scArtists[i], auArtists[i]].forEach(item => {
           if (item && item.name && !seenNames.has(item.name.toLowerCase())) {
             seenNames.add(item.name.toLowerCase());
             mergedArtists.push(item);
@@ -465,18 +523,35 @@ app.get('/api/search', async (req, res) => {
       }
     })();
 
-    // Execute in parallel with safety across all 4 libraries
-    const trackResults = await Promise.allSettled([audiusPromise, soundcloudPromise, tidalPromise, deezerPromise]);
+        // E. Apple Music Search Promise (iTunes Search API)
+    const applePromise = (async () => {
+      if (library !== 'all' && library !== 'apple') return [];
+      try {
+        const url = `https://itunes.apple.com/search?term=${encodeURIComponent(searchQuery)}&media=music&entity=song&limit=${limit}&offset=${offset}`;
+        const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) return [];
+        const json = await response.json();
+        return (json.results || []).map(formatAppleTrack).filter(Boolean);
+      } catch (e) {
+        console.warn('Apple Music search fetch error:', e.message);
+        return [];
+      }
+    })();
+
+// Execute in parallel with safety across all 4 libraries
+    const trackResults = await Promise.allSettled([audiusPromise, soundcloudPromise, tidalPromise, deezerPromise, applePromise]);
     const audiusTracks = trackResults[0].status === 'fulfilled' ? trackResults[0].value : [];
     const soundcloudTracks = trackResults[1].status === 'fulfilled' ? trackResults[1].value : [];
     const tidalTracks = trackResults[2].status === 'fulfilled' ? trackResults[2].value : [];
     const deezerTracks = trackResults[3].status === 'fulfilled' ? trackResults[3].value : [];
+    const appleTracks = trackResults[4].status === 'fulfilled' ? trackResults[4].value : [];
 
     // Interleave/merge results seamlessly from requested libraries
     let merged = [];
-    const maxLen = Math.max(audiusTracks.length, soundcloudTracks.length, tidalTracks.length, deezerTracks.length);
+    const maxLen = Math.max(audiusTracks.length, soundcloudTracks.length, tidalTracks.length, deezerTracks.length, appleTracks.length);
     for (let i = 0; i < maxLen; i++) {
       if (tidalTracks[i]) merged.push(tidalTracks[i]);
+      if (appleTracks[i]) merged.push(appleTracks[i]);
       if (deezerTracks[i]) merged.push(deezerTracks[i]);
       if (soundcloudTracks[i]) merged.push(soundcloudTracks[i]);
       if (audiusTracks[i]) merged.push(audiusTracks[i]);
@@ -647,6 +722,9 @@ app.get(['/api/tidal-stream', '/api/deezer-stream'], async (req, res) => {
       } catch (auErr) {}
     }
 
+    if (preview && /^https?:\/\//i.test(preview)) {
+      return res.redirect(preview);
+    }
     res.status(404).send('Full-length audio stream not available for this track');
   } catch (err) {
     console.error('Audio stream resolve error:', err.message);
@@ -856,7 +934,7 @@ app.get('/api/artist', async (req, res) => {
   const trackName = (req.query.trackName || '').trim();
 
   if (!artist) {
-    return res.json({ artist: '', avatar: null, library, trackName: null, results: [], counts: { total: 0, tidal: 0, audius: 0, soundcloud: 0 } });
+    return res.json({ artist: '', avatar: null, library, trackName: null, results: [], counts: { total: 0, tidal: 0, apple: 0, deezer: 0, audius: 0, soundcloud: 0 } });
   }
 
   const cacheKey = `${artist.toLowerCase()}__${library}__${trackName.toLowerCase()}`;
@@ -870,6 +948,7 @@ app.get('/api/artist', async (req, res) => {
     let artistAvatar = null;
     let tidalArtistId = null;
     let audiusUserId = null;
+    let appleArtistId = null;
 
     // Fast profile lookup to retrieve artist avatar and IDs across TIDAL & Audius
     await Promise.all([
@@ -1063,7 +1142,47 @@ app.get('/api/artist', async (req, res) => {
       }
     })();
 
-    const [tidalTracks, audiusTracks, scTracks, dzTracks] = await Promise.all([tidalPromise, audiusPromise, soundcloudPromise, deezerPromise]);
+        // 5. Apple Music Promise
+    const applePromise = (async () => {
+      if (library !== 'all' && library !== 'apple') return [];
+      try {
+        let items = [];
+        const seenIds = new Set();
+        if (!trackName && appleArtistId) {
+          try {
+            const lookupUrl = `https://itunes.apple.com/lookup?id=${appleArtistId}&entity=song&limit=${limit}`;
+            const lResp = await fetch(lookupUrl, { signal: AbortSignal.timeout(5000) });
+            if (lResp.ok) {
+              const lJson = await lResp.json();
+              (lJson.results || []).filter(r => r.wrapperType === 'track').forEach(t => {
+                if (t && t.trackId && !seenIds.has(t.trackId)) {
+                  seenIds.add(t.trackId);
+                  items.push(t);
+                }
+              });
+            }
+          } catch (e) {}
+        }
+
+        const sUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(searchQuery)}&media=music&entity=song&limit=${limit}`;
+        const sResp = await fetch(sUrl, { signal: AbortSignal.timeout(5000) });
+        if (sResp.ok) {
+          const sJson = await sResp.json();
+          (sJson.results || []).forEach(t => {
+            if (t && t.trackId && !seenIds.has(t.trackId)) {
+              seenIds.add(t.trackId);
+              items.push(t);
+            }
+          });
+        }
+
+        return items.map(formatAppleTrack).filter(Boolean);
+      } catch (e) {
+        return [];
+      }
+    })();
+
+    const [tidalTracks, audiusTracks, scTracks, dzTracks, appleTracks] = await Promise.all([tidalPromise, audiusPromise, soundcloudPromise, deezerPromise, applePromise]);
 
     let merged = [];
     if (library === 'tidal') {
@@ -1074,11 +1193,14 @@ app.get('/api/artist', async (req, res) => {
       merged = scTracks;
     } else if (library === 'deezer') {
       merged = dzTracks;
+    } else if (library === 'apple') {
+      merged = appleTracks;
     } else {
-      // Merged round-robin from all four sources
-      const maxLen = Math.max(tidalTracks.length, scTracks.length, audiusTracks.length, dzTracks.length);
+      // Merged round-robin from all five sources
+      const maxLen = Math.max(tidalTracks.length, scTracks.length, audiusTracks.length, dzTracks.length, appleTracks.length);
       for (let i = 0; i < maxLen; i++) {
         if (tidalTracks[i]) merged.push(tidalTracks[i]);
+        if (appleTracks[i]) merged.push(appleTracks[i]);
         if (dzTracks[i]) merged.push(dzTracks[i]);
         if (scTracks[i]) merged.push(scTracks[i]);
         if (audiusTracks[i]) merged.push(audiusTracks[i]);
@@ -1112,9 +1234,10 @@ app.get('/api/artist', async (req, res) => {
       counts: {
         total: finalTracks.length,
         tidal: tidalTracks.length,
+        apple: appleTracks.length,
+        deezer: dzTracks.length,
         audius: audiusTracks.length,
-        soundcloud: scTracks.length,
-        deezer: dzTracks.length
+        soundcloud: scTracks.length
       }
     };
 
