@@ -1,16 +1,12 @@
 const express = require('express');
+const app = require('./server.js');
 
-let app;
-try {
-  app = require('./server.js');
-} catch (err) {
-  console.error('[CRITICAL INIT ERROR]', err);
-  const fallback = express();
-  fallback.all('*', (req, res) => {
-    res.status(500).type('text/plain').send('Server Initialization Error:\n\n' + (err.stack || err.message));
-  });
-  module.exports = fallback;
-  return;
-}
-
-module.exports = app;
+module.exports = (req, res) => {
+  const realUrl = req.headers['x-forwarded-uri'] || req.headers['x-matched-path'];
+  if (realUrl && (req.url === '/index.js' || req.url === '/')) {
+    if (realUrl !== '/') {
+      req.url = realUrl;
+    }
+  }
+  return app(req, res);
+};
