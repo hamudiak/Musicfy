@@ -3590,20 +3590,6 @@ function setupAndroidDownloadButton() {
   downloadBtn.href = targetUrl;
   downloadBtn.setAttribute('download', 'Musicfy.apk');
 
-  downloadBtn.addEventListener('click', (e) => {
-    // Explicitly guarantee download triggers across all mobile and desktop browsers
-    try {
-      const link = document.createElement('a');
-      link.href = targetUrl;
-      link.setAttribute('download', 'Musicfy.apk');
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    } catch (err) {
-      window.location.href = targetUrl;
-    }
-  });
-
   // Fetch version info to dynamically update tooltip with latest version
   fetch(`/api/app-version?_=${Date.now()}`)
     .then(r => r.ok ? r.json() : null)
