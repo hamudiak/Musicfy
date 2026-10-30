@@ -1194,8 +1194,21 @@ if (!fs.existsSync(CANVAS_MEDIA_DIR)) {
   fs.mkdirSync(CANVAS_MEDIA_DIR, { recursive: true });
 }
 const canvasCache = new Map();
-const { Ytdl } = require('@distube/ytdl-core');
-const ytdl = new Ytdl();
+let ytdlInstance = null;
+async function getYtdl() {
+  if (ytdlInstance) return ytdlInstance;
+  try {
+    const mod = await import('@distube/ytdl-core');
+    const YtdlClass = mod.Ytdl || mod.default?.Ytdl;
+    if (YtdlClass) {
+      ytdlInstance = new YtdlClass();
+    }
+    return ytdlInstance;
+  } catch (e) {
+    console.warn('[YTDL] Dynamic import error:', e.message);
+    return null;
+  }
+}
 
 
 // Load cached canvases from disk
@@ -1315,6 +1328,8 @@ async function fetchSpotifyCanvasFromCDN(trackId) {
 
 async function extractShortStreamUrl(videoIdOrUrl) {
   try {
+    const ytdl = await getYtdl();
+    if (!ytdl) return null;
     const vid = videoIdOrUrl.replace(/^.*(?:shorts\/|v=|\/)/, '').replace(/\.mp4$/i, '').trim();
     const targetUrl = `https://www.youtube.com/watch?v=${vid}`;
     const info = await ytdl.getInfo(targetUrl);
