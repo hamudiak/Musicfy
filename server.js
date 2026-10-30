@@ -376,11 +376,14 @@ app.get('/api/search', async (req, res) => {
         }
       })();
 
-            const appleAuthorPromise = (async () => {
+      const appleAuthorPromise = (async () => {
         if (library !== 'all' && library !== 'apple') return [];
         try {
           const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=musicArtist&limit=15`;
-          const response = await fetch(url, { signal: AbortSignal.timeout(4500) });
+          const response = await fetch(url, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            signal: AbortSignal.timeout(4500)
+          });
           if (!response.ok) return [];
           const json = await response.json();
           return (json.results || []).map(a => ({
@@ -523,12 +526,17 @@ const deezerAuthorPromise = (async () => {
       }
     })();
 
-        // E. Apple Music Search Promise (iTunes Search API)
+    // E. Apple Music Search Promise (iTunes Search API)
     const applePromise = (async () => {
       if (library !== 'all' && library !== 'apple') return [];
       try {
         const url = `https://itunes.apple.com/search?term=${encodeURIComponent(searchQuery)}&media=music&entity=song&limit=${limit}&offset=${offset}`;
-        const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        const response = await fetch(url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+          },
+          signal: AbortSignal.timeout(5000)
+        });
         if (!response.ok) return [];
         const json = await response.json();
         return (json.results || []).map(formatAppleTrack).filter(Boolean);
@@ -538,7 +546,7 @@ const deezerAuthorPromise = (async () => {
       }
     })();
 
-// Execute in parallel with safety across all 4 libraries
+    // Execute in parallel with safety across all 5 libraries
     const trackResults = await Promise.allSettled([audiusPromise, soundcloudPromise, tidalPromise, deezerPromise, applePromise]);
     const audiusTracks = trackResults[0].status === 'fulfilled' ? trackResults[0].value : [];
     const soundcloudTracks = trackResults[1].status === 'fulfilled' ? trackResults[1].value : [];
@@ -665,9 +673,9 @@ app.get('/api/sc-stream', async (req, res) => {
   }
 });
 
-// Streaming proxy for TIDAL & Deezer tracks: seamlessly resolves matching full-length audio stream
-app.get(['/api/tidal-stream', '/api/deezer-stream'], async (req, res) => {
-  const { id, title, artist } = req.query;
+// Streaming proxy for TIDAL, Deezer & Apple Music tracks: seamlessly resolves matching full-length audio stream
+app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream'], async (req, res) => {
+  const { id, title, artist, preview } = req.query;
   const cleanTitle = (title || '').replace(/\s*[\(\[].*?[\)\]]/g, '').trim();
   const cleanArtist = (artist || '').split(',')[0].split('&')[0].trim();
   const queries = [
@@ -1006,6 +1014,22 @@ app.get('/api/artist', async (req, res) => {
             }
           }
         } catch (e) {}
+      })(),
+      (async () => {
+        try {
+          const itunesArtistUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(artist)}&entity=musicArtist&limit=1`;
+          const response = await fetch(itunesArtistUrl, {
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            signal: AbortSignal.timeout(4500)
+          });
+          if (response.ok) {
+            const json = await response.json();
+            const a = (json.results || [])[0];
+            if (a && a.artistId) {
+              appleArtistId = a.artistId;
+            }
+          }
+        } catch (e) {}
       })()
     ]);
 
@@ -1142,7 +1166,7 @@ app.get('/api/artist', async (req, res) => {
       }
     })();
 
-        // 5. Apple Music Promise
+    // 5. Apple Music Promise
     const applePromise = (async () => {
       if (library !== 'all' && library !== 'apple') return [];
       try {
@@ -1151,7 +1175,10 @@ app.get('/api/artist', async (req, res) => {
         if (!trackName && appleArtistId) {
           try {
             const lookupUrl = `https://itunes.apple.com/lookup?id=${appleArtistId}&entity=song&limit=${limit}`;
-            const lResp = await fetch(lookupUrl, { signal: AbortSignal.timeout(5000) });
+            const lResp = await fetch(lookupUrl, {
+              headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+              signal: AbortSignal.timeout(5000)
+            });
             if (lResp.ok) {
               const lJson = await lResp.json();
               (lJson.results || []).filter(r => r.wrapperType === 'track').forEach(t => {
@@ -1165,7 +1192,10 @@ app.get('/api/artist', async (req, res) => {
         }
 
         const sUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(searchQuery)}&media=music&entity=song&limit=${limit}`;
-        const sResp = await fetch(sUrl, { signal: AbortSignal.timeout(5000) });
+        const sResp = await fetch(sUrl, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+          signal: AbortSignal.timeout(5000)
+        });
         if (sResp.ok) {
           const sJson = await sResp.json();
           (sJson.results || []).forEach(t => {
