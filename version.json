@@ -1,7 +1,7 @@
 {
   "versionCode": 27,
   "versionName": "1.0.26",
-  "apkUrl": "https://files.catbox.moe/2wxaqn.apk",
+  "apkUrl": "https://musicfyapp.live/musicfy.apk",
   "title": "New Update Available",
   "message": "Musicfy v1.0.26: Looping Video Texture & Surface Rendering Fix, Hardware-Accelerated Seamless Transitions, and Version 27 Update.",
   "releaseNotes": "• Looping Video Black Screen Fix: Resolved issue where tapping the spinning vinyl disc showed a black frame. Now guarantees hardware SurfaceTexture allocation before crossfading into playback.\n• Seamless Zero-Flicker Crossfade: The spinning album vinyl remains smoothly visible at 100% opacity until the first decoded video frame renders, eliminating blank gaps and black flashes.\n• Looping Video Setting Toggle: Switch located in Info (i) dialog defaults to OFF, cleanly persisting across dialog closes and app restarts.\n• Strictly Bounded 9:16 Canvas Stage: Auto-scaled matrix rendering maintains natural aspect ratios without distortion.\n• Global Cloudflare Domain: Fully routed through https://musicfyapp.live.",

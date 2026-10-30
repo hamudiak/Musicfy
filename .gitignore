@@ -1,6 +1,7 @@
 node_modules/
 *.apk
 !public/Musicfy.apk
+!public/musicfy.apk
 *.zip
 cloudflared.exe
 .test_bridge/

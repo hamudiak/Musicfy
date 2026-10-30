@@ -71,7 +71,7 @@ app.use((req, res, next) => {
     req.url.startsWith('/artist') ||
     req.url.startsWith('/trending') ||
     req.url.startsWith('/track') ||
-    req.url.startsWith('/download-apk') || req.url.startsWith('/apk') ||
+    req.url.startsWith('/musicfy.apk') || req.url.startsWith('/Musicfy.apk') || req.url.startsWith('/download-apk') || req.url.startsWith('/apk') ||
     req.url.startsWith('/app-version')
   )) {
     req.url = '/api' + req.url;
@@ -1572,7 +1572,9 @@ app.get(['/api/app-version', '/app-version'], (req, res) => {
   if (fs.existsSync(versionFile)) {
     try {
       const vData = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
-      const apkPath = path.join(BASE_DIR, 'public', 'Musicfy.apk');
+      const apkPath = fs.existsSync(path.join(BASE_DIR, 'public', 'musicfy.apk'))
+        ? path.join(BASE_DIR, 'public', 'musicfy.apk')
+        : path.join(BASE_DIR, 'public', 'Musicfy.apk');
       if (fs.existsSync(apkPath)) {
         try {
           const stats = fs.statSync(apkPath);
@@ -1583,7 +1585,9 @@ app.get(['/api/app-version', '/app-version'], (req, res) => {
     } catch (e) {}
   }
 
-  const apkPath = path.join(BASE_DIR, 'public', 'Musicfy.apk');
+  const apkPath = fs.existsSync(path.join(BASE_DIR, 'public', 'musicfy.apk'))
+    ? path.join(BASE_DIR, 'public', 'musicfy.apk')
+    : path.join(BASE_DIR, 'public', 'Musicfy.apk');
   let apkSize = 0;
   let lastModified = Date.now();
   if (fs.existsSync(apkPath)) {
@@ -1596,7 +1600,7 @@ app.get(['/api/app-version', '/app-version'], (req, res) => {
 
   const protocol = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
   const host = req.headers['x-forwarded-host'] || req.get('host') || 'musicfyapp.live';
-  const fullApkUrl = `${protocol}://${host}/Musicfy.apk`;
+  const fullApkUrl = `${protocol}://${host}/musicfy.apk`;
 
   res.json({
     versionCode: 27,
@@ -1610,43 +1614,21 @@ app.get(['/api/app-version', '/app-version'], (req, res) => {
   });
 });
 
-// --- Dynamic Android APK Download Endpoint ---
-app.get(['/api/download-apk', '/download-apk', '/api/apk', '/apk'], (req, res) => {
-  res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-  try {
-    const versionFile = path.join(BASE_DIR, 'public', 'version.json');
-    let apkUrl = null;
-    let versionName = '';
+// --- Android APK Direct Download Route (Both case variants supported) ---
+app.get(['/musicfy.apk', '/Musicfy.apk', '/api/download-apk', '/download-apk', '/api/apk', '/apk'], (req, res) => {
+  res.set('Cache-Control', 'public, max-age=300, must-revalidate');
+  const apkPath = fs.existsSync(path.join(BASE_DIR, 'public', 'musicfy.apk'))
+    ? path.join(BASE_DIR, 'public', 'musicfy.apk')
+    : (fs.existsSync(path.join(BASE_DIR, 'public', 'Musicfy.apk'))
+      ? path.join(BASE_DIR, 'public', 'Musicfy.apk')
+      : path.join(BASE_DIR, 'Musicfy.apk'));
 
-    if (fs.existsSync(versionFile)) {
-      try {
-        const vData = JSON.parse(fs.readFileSync(versionFile, 'utf8'));
-        apkUrl = vData.apkUrl;
-        versionName = vData.versionName;
-      } catch (e) {
-        console.error('[Download APK] Error reading version.json:', e.message);
-      }
-    }
-
-    // If version.json points to a direct external host (e.g. Catbox, CDN, GitHub releases)
-    if (apkUrl && /^https?:\/\//i.test(apkUrl)) {
-      return res.redirect(302, apkUrl);
-    }
-
-    // Otherwise check for local Musicfy.apk in public directory
-    const localApk = path.join(BASE_DIR, 'public', 'Musicfy.apk');
-    if (fs.existsSync(localApk)) {
-      const filename = versionName ? `Musicfy-v${versionName}.apk` : 'Musicfy.apk';
-      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-      return res.download(localApk, filename);
-    }
-
-    // Final fallback redirect to static APK
-    return res.redirect(302, apkUrl || '/Musicfy.apk');
-  } catch (err) {
-    console.error('[Download APK] Error:', err);
-    res.redirect(302, '/Musicfy.apk');
+  if (fs.existsSync(apkPath)) {
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Content-Disposition', 'attachment; filename="Musicfy.apk"');
+    return res.sendFile(apkPath);
   }
+  return res.redirect(302, 'https://musicfyapp.live/musicfy.apk');
 });
 
 if (!process.env.VERCEL) {

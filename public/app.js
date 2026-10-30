@@ -3586,14 +3586,25 @@ function setupAndroidDownloadButton() {
   const downloadBtn = $('topbarAndroidBtn');
   if (!downloadBtn) return;
 
-  // If already inside the native Android wrapper app, avoid displaying redundant download link
-  const isAndroidApp = window.isAndroidApp || navigator.userAgent.includes('MusicfyAndroid') || (window.androidNative != null);
-  if (isAndroidApp) {
-    downloadBtn.style.display = 'none';
-    return;
-  }
+  const targetUrl = 'https://musicfyapp.live/musicfy.apk';
+  downloadBtn.href = targetUrl;
+  downloadBtn.setAttribute('download', 'Musicfy.apk');
 
-  // Fetch the latest version info dynamically from /api/app-version (always synced, no stale cache)
+  downloadBtn.addEventListener('click', (e) => {
+    // Explicitly guarantee download triggers across all mobile and desktop browsers
+    try {
+      const link = document.createElement('a');
+      link.href = targetUrl;
+      link.setAttribute('download', 'Musicfy.apk');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err) {
+      window.location.href = targetUrl;
+    }
+  });
+
+  // Fetch version info to dynamically update tooltip with latest version
   fetch(`/api/app-version?_=${Date.now()}`)
     .then(r => r.ok ? r.json() : null)
     .then(data => {
@@ -3601,9 +3612,6 @@ function setupAndroidDownloadButton() {
         const titleText = `Download Musicfy Android v${data.versionName} (Latest APK)`;
         downloadBtn.title = titleText;
         downloadBtn.setAttribute('aria-label', titleText);
-        if (data.apkUrl) {
-          downloadBtn.href = data.apkUrl;
-        }
       }
     })
     .catch(err => {
