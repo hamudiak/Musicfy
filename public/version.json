@@ -1,10 +1,10 @@
 {
-  "versionCode": 34,
-  "versionName": "1.0.34",
+  "versionCode": 35,
+  "versionName": "1.0.35",
   "apkUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.34 Available",
-  "message": "Musicfy v1.0.34: Audible Audio Engine Fix, Chunkless HLS Preparation Override, Track Selection Enforcer, and Build 34.",
-  "releaseNotes": "• Fixed Silent Playback on HLS Tracks: Resolved silent playback issue for tracks like 'Animals' by Martin Garrix and similar catalog items. Disabled chunkless preparation so ExoPlayer initializes audio decoders on actual segment inspection.\n• Forced Audio Track Selection: Enforced DefaultTrackSelector to prevent audio renderer de-selection on single-rendition audio HLS streams.\n• Fragmented MP4 Edit-List Workaround: Activated FLAG_WORKAROUND_IGNORE_EDIT_LISTS on FragmentedMp4Extractor to prevent audio desync and silent drops caused by non-standard edit lists.\n• Progressive Piped Streaming: Backend proxies now pipe HLS streams as continuous progressive audio for maximum web and client reliability.\n• Preserved All Core Features: Continuous 33.3 RPM spinning vinyl turntable, hardware-accelerated looping video canvas toggle, LRCLIB sync karaoke lyrics, and all 3 home screen widgets.\n• Upgraded Build: Bumped to Build 34 (v1.0.34) for seamless OTA in-place updates.",
-  "apkSize": 7784269,
-  "publishedAt": 1793415500000
+  "title": "Musicfy v1.0.35 Available",
+  "message": "Musicfy v1.0.35: Native Spotify Canvas Engine, Cross-Catalog Visualizer Matching, and Black-Screen Watchdog Safeguard.",
+  "releaseNotes": "• Native Spotify Canvas Engine: Integrated native Protocol Buffer & Pathfinder resolution directly into the backend for official Spotify CDN (canvaz.scdn.co) looping videos.\n• Multi-Catalog Visualizer Matching: Added intelligent title and artist matching linking Apple Music, SoundCloud, TIDAL, Deezer, and Audius tracks to canonical Spotify Canvas loops.\n• Black-Screen Watchdog Safeguard: Eliminated black screen glitches — the vinyl turntable now remains spinning until the video has decoded its first frame, and gracefully falls back to vinyl if video is unavailable.\n• Direct TrackId Lookahead: Android app now supplies track IDs directly to the backend for instantaneous 1ms canvas preloading.\n• Purged Localhost Cache: Cleaned all broken local network and scraper paths from disk cache, preserving only verified global CDN links.\n• Preserved Core Features: Continuous 33.3 RPM spinning vinyl turntable, LRCLIB sync karaoke lyrics, and all 3 home screen widgets.\n• Upgraded Build: Bumped to Build 35 (v1.0.35) for seamless OTA in-place updates.",
+  "apkSize": 7785065,
+  "publishedAt": 1793416000000
 }

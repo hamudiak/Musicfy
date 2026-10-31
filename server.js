@@ -2035,6 +2035,14 @@ app.get('/api/canvas-media/:filename', async (req, res) => {
   }
 });
 
+let canvasResolverModule = null;
+async function getCanvasResolver() {
+  if (!canvasResolverModule) {
+    canvasResolverModule = await import('./services/canvasResolver.mjs');
+  }
+  return canvasResolverModule;
+}
+
 app.get('/api/canvas', async (req, res) => {
   const title = (req.query.title || '').trim();
   const artist = (req.query.artist || '').trim();
@@ -2044,54 +2052,16 @@ app.get('/api/canvas', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Missing title/artist or trackId' });
   }
 
-  const proto = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : (req.protocol || 'http'));
-  const host = req.headers['x-forwarded-host'] || req.get('host') || '127.0.0.1:3000';
-  const baseUrl = `${proto}://${host}`;
-
-  function formatCanvasUrl(rawUrl) {
-    if (!rawUrl) return null;
-    if (rawUrl.startsWith('https://canvaz.scdn.co/')) return rawUrl;
-    const mediaMatch = rawUrl.match(/\/api\/canvas-media\/([a-zA-Z0-9_.-]+\.mp4)/);
-    if (mediaMatch) {
-      return `${baseUrl}/api/canvas-media/${mediaMatch[1]}`;
-    }
-    if (rawUrl.startsWith('/api/')) {
-      return `${baseUrl}${rawUrl}`;
-    }
-    return rawUrl;
-  }
-
-  const cacheKey = directTrackId ? `id_${directTrackId}` : `${artist.toLowerCase()}_${title.toLowerCase()}`;
-  if (canvasCache.has(cacheKey)) {
-    const cached = canvasCache.get(cacheKey);
-    const formatted = formatCanvasUrl(cached);
-    return res.json({ success: !!formatted, canvasUrl: formatted });
-  }
-
   try {
-    // 1. Direct Spotify trackId if provided
-    if (directTrackId) {
-      const c = await fetchSpotifyCanvasFromCDN(directTrackId);
-      if (c) {
-        canvasCache.set(cacheKey, c);
-        saveCanvasCache();
-        return res.json({ success: true, canvasUrl: c, source: 'spotify' });
-      }
-    }
-
-    // 2. High-speed YouTube Shorts / Looping Music Video resolution
-    const ytShortId = await resolveYouTubeShortVideo(title, artist);
-    if (ytShortId) {
-      const mediaRelPath = `/api/canvas-media/${ytShortId}.mp4`;
-      canvasCache.set(cacheKey, mediaRelPath);
-      saveCanvasCache();
-      return res.json({ success: true, canvasUrl: `${baseUrl}${mediaRelPath}`, source: 'youtube_short' });
-    }
-
-    // No visual loop found from either Spotify Canvas or YouTube Shorts (do not poison cache with null)
-    return res.json({ success: false, canvasUrl: null });
+    const resolver = await getCanvasResolver();
+    const result = await resolver.resolveCanvas({ title, artist, trackId: directTrackId });
+    return res.json({
+      success: !!result.canvasUrl,
+      canvasUrl: result.canvasUrl || null,
+      source: result.source || (result.cached ? 'cache' : null)
+    });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    return res.json({ success: false, canvasUrl: null, error: err.message });
   }
 });
 
