@@ -1,10 +1,10 @@
 {
-  "versionCode": 31,
-  "versionName": "1.0.31",
-  "apkUrl": "https://musicfyapp.live/musicfy.apk",
+  "versionCode": 32,
+  "versionName": "1.0.32",
+  "apkUrl": "https://musicfyapp.live/Musicfy.apk",
   "title": "New Update Available",
-  "message": "Musicfy v1.0.31: Fully Restored 1.0.26 Vinyl Turntable, Looping Canvas Video, Synchronized Karaoke LRCLIB Scrolling, 3 Home Widgets, and 6-Library Spotify Integration.",
-  "releaseNotes": "• 1.0.26 Core Features Restored: Continuous 33.3 RPM spinning vinyl turntable animation, hardware-accelerated looping canvas video stage, synchronized karaoke lyrics scrolling with LRCLIB, and all 3 home screen widgets (Compact, Glass, Vinyl).\n• 6th Music Library (Spotify): Seamlessly search and stream official Spotify catalogs alongside Apple Music, TIDAL, Deezer, SoundCloud, and Audius with zero login and zero credentials.\n• Seamless In-App Updater: Upgraded build to 31 (v1.0.31) ensuring flawless auto-detection and seamless in-place installation across 1.0.26 and older versions without downgrade errors.\n• Smart Lookahead Queue Pre-Caching: Faster track switching with adjacent audio stream and high-res artwork preloading.",
-  "apkSize": 7735301,
-  "publishedAt": 1793407500000
+  "message": "Musicfy v1.0.32: 6th Music Library Integration (Spotify), Preserved v1.0.26 Vinyl Turntable & Canvas Video Stage, LRCLIB Synced Karaoke, and Multi-Catalog Filters.",
+  "releaseNotes": "• 6th Music Library Added (Spotify): Seamlessly search and stream official Spotify catalogs alongside Apple Music, TIDAL, Deezer, SoundCloud, and Audius with zero user credentials and zero login.\n• Preserved 1.0.26 Turntable & Canvas Video: Continuous 33.3 RPM spinning vinyl disc animation, hardware-accelerated looping video canvas with zero-flicker onRenderedFirstFrame crossfade, and Info dialog toggle switch.\n• Multi-Library Catalog Filters: Seamlessly toggle between All Catalogs, Apple Music, Spotify, TIDAL, Deezer, SoundCloud, and Audius in Search and Artist views.\n• Synchronized Karaoke Lyrics: Real-time synced line-by-line scrolling via LRCLIB.\n• Home Screen Widgets: All 3 interactive widgets (Compact, Glass, Vinyl) preserved and operational.\n• Upgraded Build: Bumped to Build 32 (v1.0.32) for seamless OTA in-place updates.",
+  "apkSize": 7780937,
+  "publishedAt": 1793410080000
 }
