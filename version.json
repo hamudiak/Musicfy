@@ -1,10 +1,10 @@
 {
-  "versionCode": 30,
-  "versionName": "1.0.30",
+  "versionCode": 31,
+  "versionName": "1.0.31",
   "apkUrl": "https://musicfyapp.live/musicfy.apk",
   "title": "New Update Available",
-  "message": "Musicfy v1.0.30: 6-Library Multi-Catalog Integration (Apple Music, Spotify, TIDAL, Deezer, SoundCloud, Audius) with Zero-Auth Web Pathfinder Engine.",
-  "releaseNotes": "• 6th Music Library Added (Spotify): Seamlessly search and stream millions of tracks across official Spotify catalogs alongside Apple Music, TIDAL, Deezer, SoundCloud, and Audius.\n• Zero-Auth Web Pathfinder GraphQL: Blazing-fast catalog resolution directly from official endpoints with zero user login, zero credentials, and 100% free unlimited listening.\n• Dynamic Multi-Library Filters: Instantly toggle between All Libraries, Apple Music, Spotify, TIDAL, Deezer, SoundCloud, and Audius on Web and Android APK.\n• Upgraded Build & Manifest Version: Increased to build 30 (v1.0.30) to resolve package installer version upgrade checks seamlessly.",
-  "apkSize": 7576950,
-  "publishedAt": 1793403370000
+  "message": "Musicfy v1.0.31: Fully Restored 1.0.26 Vinyl Turntable, Looping Canvas Video, Synchronized Karaoke LRCLIB Scrolling, 3 Home Widgets, and 6-Library Spotify Integration.",
+  "releaseNotes": "• 1.0.26 Core Features Restored: Continuous 33.3 RPM spinning vinyl turntable animation, hardware-accelerated looping canvas video stage, synchronized karaoke lyrics scrolling with LRCLIB, and all 3 home screen widgets (Compact, Glass, Vinyl).\n• 6th Music Library (Spotify): Seamlessly search and stream official Spotify catalogs alongside Apple Music, TIDAL, Deezer, SoundCloud, and Audius with zero login and zero credentials.\n• Seamless In-App Updater: Upgraded build to 31 (v1.0.31) ensuring flawless auto-detection and seamless in-place installation across 1.0.26 and older versions without downgrade errors.\n• Smart Lookahead Queue Pre-Caching: Faster track switching with adjacent audio stream and high-res artwork preloading.",
+  "apkSize": 7735301,
+  "publishedAt": 1793407500000
 }
