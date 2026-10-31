@@ -1016,7 +1016,6 @@ async function resolveYouTubeAudioStream(title, artist, targetDurationMs) {
 
   const queries = [
     `${cleanTitle} ${cleanArtist} official audio`,
-    `${cleanTitle} ${cleanArtist} audio`,
     `${cleanTitle} ${cleanArtist}`
   ].filter(Boolean);
 
@@ -1028,7 +1027,7 @@ async function resolveYouTubeAudioStream(title, artist, targetDurationMs) {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
           'Accept-Language': 'en-US,en;q=0.9'
         },
-        signal: AbortSignal.timeout(3500)
+        signal: AbortSignal.timeout(1800)
       });
       if (!r.ok) continue;
       const html = await r.text();
@@ -1139,7 +1138,7 @@ app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/s
     try {
       const spRes = await fetch(`https://open.spotify.com/embed/track/${cleanId}`, {
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-        signal: AbortSignal.timeout(2500)
+        signal: AbortSignal.timeout(1800)
       });
       if (spRes.ok) {
         const spHtml = await spRes.text();
