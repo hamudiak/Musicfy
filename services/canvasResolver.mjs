@@ -156,5 +156,40 @@ export async function resolveCanvas({ title, artist, trackId }) {
     } catch (e) {}
   }
 
+  // 4. Fallback: Vertical YouTube Shorts Looping Music Video
+  if (cTitle && cArtist) {
+    try {
+      const q = `${cTitle} ${cArtist} shorts`;
+      const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+      const r = await fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'Accept-Language': 'en-US,en;q=0.9'
+        },
+        signal: AbortSignal.timeout(3500)
+      });
+      if (r.ok) {
+        const text = await r.text();
+        const shortsMatches = [...text.matchAll(/\/shorts\/([a-zA-Z0-9_-]{11})/g)];
+        const shortsIds = [...new Set(shortsMatches.map(m => m[1]))];
+        if (shortsIds.length > 0) {
+          const mod = await import('@distube/ytdl-core');
+          const YtdlClass = mod.Ytdl || mod.default?.Ytdl || mod.default;
+          const ytdl = new YtdlClass();
+          const info = await ytdl.getInfo(shortsIds[0]);
+          const formats = info.formats.filter(f => f.hasVideo && (f.container === 'mp4' || (f.mimeType && f.mimeType.includes('video/mp4'))));
+          const format = formats.find(f => f.qualityLabel?.includes('360')) ||
+                         formats.find(f => f.qualityLabel?.includes('480')) ||
+                         formats.find(f => f.qualityLabel?.includes('720')) ||
+                         formats[0];
+          if (format?.url) {
+            canvasCache.set(cacheKey, format.url);
+            return { success: true, canvasUrl: format.url, source: 'youtube_shorts' };
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
   return { success: false, canvasUrl: null };
 }

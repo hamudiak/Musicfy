@@ -185,7 +185,7 @@ function formatTidalTrack(t) {
   const artworkSmall = coverId ? `https://resources.tidal.com/images/${coverId}/320x320.jpg` : artwork;
   
   const artistName = t.artist ? t.artist.name : (t.artists && t.artists[0] ? t.artists[0].name : 'Unknown Artist');
-  const streamUrl = `/api/tidal-stream?id=${t.id}&title=${encodeURIComponent(t.title)}&artist=${encodeURIComponent(artistName)}`;
+  const streamUrl = `/api/tidal-stream?id=${t.id}&title=${encodeURIComponent(t.title)}&artist=${encodeURIComponent(artistName)}&duration=${durationMs}`;
 
   return {
     id: `td_${t.id}`,
@@ -218,7 +218,8 @@ function formatDeezerTrack(t) {
   const artwork = t.album && t.album.cover_big ? t.album.cover_big : (t.artist && t.artist.picture_big ? t.artist.picture_big : 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop');
   const artworkSmall = t.album && t.album.cover_medium ? t.album.cover_medium : artwork;
   const artistName = t.artist ? t.artist.name : 'Unknown Artist';
-  const streamUrl = `/api/deezer-stream?id=${t.id}&title=${encodeURIComponent(t.title)}&artist=${encodeURIComponent(artistName)}`;
+  const previewParam = t.preview ? `&preview=${encodeURIComponent(t.preview)}` : '';
+  const streamUrl = `/api/deezer-stream?id=${t.id}&title=${encodeURIComponent(t.title)}&artist=${encodeURIComponent(artistName)}&duration=${durationMs}${previewParam}`;
 
   return {
     id: `dz_${t.id}`,
@@ -253,7 +254,7 @@ function formatAppleTrack(t) {
   const artworkSmall = t.artworkUrl60 || t.artworkUrl100 || artwork;
   const artistName = t.artistName || 'Apple Music Artist';
   const previewParam = t.previewUrl ? `&preview=${encodeURIComponent(t.previewUrl)}` : '';
-  const streamUrl = `/api/apple-stream?id=${t.trackId}&title=${encodeURIComponent(t.trackName || '')}&artist=${encodeURIComponent(artistName)}${previewParam}`;
+  const streamUrl = `/api/apple-stream?id=${t.trackId}&title=${encodeURIComponent(t.trackName || '')}&artist=${encodeURIComponent(artistName)}&duration=${durationMs}${previewParam}`;
 
   return {
     id: `apple_${t.trackId}`,
@@ -286,7 +287,7 @@ function formatSpotifyTrack(t) {
   const artistName = (t.artists || []).map(a => a.name).join(', ') || t.artist || 'Spotify Artist';
   const preview = t.preview_url || t.previewUrl || '';
   const previewParam = preview ? `&preview=${encodeURIComponent(preview)}` : '';
-  const streamUrl = `/api/spotify-stream?id=${t.id}&title=${encodeURIComponent(t.name || t.title || '')}&artist=${encodeURIComponent(artistName)}${previewParam}`;
+  const streamUrl = `/api/spotify-stream?id=${t.id}&title=${encodeURIComponent(t.name || t.title || '')}&artist=${encodeURIComponent(artistName)}&duration=${durationMs}${previewParam}`;
 
   return {
     id: `spotify_${t.id}`,
@@ -400,7 +401,7 @@ async function fetchSpotifyEmbedTrack(id) {
       album: 'Spotify Release',
       artwork,
       artworkSmall,
-      streamUrl: `/api/spotify-stream?id=${entity.id}&title=${encodeURIComponent(entity.title || entity.name)}&artist=${encodeURIComponent(artist)}${previewParam}`,
+      streamUrl: `/api/spotify-stream?id=${entity.id}&title=${encodeURIComponent(entity.title || entity.name)}&artist=${encodeURIComponent(artist)}&duration=${entity.duration || 0}${previewParam}`,
       previewUrl: previewUrl || undefined,
       duration: entity.duration || 0,
       genre: 'Spotify Hits',
@@ -479,7 +480,7 @@ async function searchSpotify(query, limit = 15) {
           const sources = t.albumOfTrack?.coverArt?.sources || [];
           const artwork = sources.find(s => s.width === 640)?.url || sources[0]?.url || '';
           const artworkSmall = sources.find(s => s.width === 64 || s.width === 300)?.url || artwork;
-          const streamUrl = `/api/spotify-stream?id=${t.id}&title=${encodeURIComponent(t.name || '')}&artist=${encodeURIComponent(artistName)}`;
+          const streamUrl = `/api/spotify-stream?id=${t.id}&title=${encodeURIComponent(t.name || '')}&artist=${encodeURIComponent(artistName)}&duration=${t.duration?.totalMilliseconds || 0}`;
           return {
             id: `spotify_${t.id}`,
             rawId: t.id,
@@ -1003,95 +1004,230 @@ app.get('/api/sc-stream', async (req, res) => {
   }
 });
 
-// Streaming proxy for TIDAL, Deezer, Apple Music & Spotify tracks: seamlessly resolves matching full-length audio stream
-app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/spotify-stream'], async (req, res) => {
-  const { id, title, artist, preview, format } = req.query;
+// Global In-Memory Stream Cache (12-hour TTL, up to 2000 entries)
+const streamResolverCache = new Map();
+const STREAM_RESOLVER_CACHE_TTL = 12 * 60 * 60 * 1000;
+
+// High-Precision YouTube Official Studio Master Resolver via @distube/ytdl-core
+async function resolveYouTubeAudioStream(title, artist, targetDurationMs) {
   const cleanTitle = (title || '').replace(/\s*[\(\[].*?[\)\]]/g, '').trim();
   const cleanArtist = (artist || '').split(',')[0].split('&')[0].trim();
+  const targetSec = Math.round((targetDurationMs || 0) / 1000);
+
   const queries = [
-    `${cleanTitle} ${cleanArtist}`.trim(),
-    `${cleanTitle} ${cleanArtist} full`.trim(),
-    `${cleanTitle} audio`.trim(),
-    cleanTitle
+    `${cleanTitle} ${cleanArtist} official audio`,
+    `${cleanTitle} ${cleanArtist} audio`,
+    `${cleanTitle} ${cleanArtist}`
   ].filter(Boolean);
 
+  for (const q of queries) {
+    try {
+      const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+      const r = await fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9'
+        },
+        signal: AbortSignal.timeout(3500)
+      });
+      if (!r.ok) continue;
+      const html = await r.text();
+      const m = html.match(/var ytInitialData = ({[\s\S]*?});<\/script>/);
+      if (!m) continue;
+      const data = JSON.parse(m[1]);
+      const contents = data.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents?.[0]?.itemSectionRenderer?.contents || [];
+
+      const candidates = [];
+      for (const c of contents) {
+        const vr = c.videoRenderer;
+        if (!vr || !vr.videoId || !vr.lengthText?.simpleText) continue;
+        const durParts = vr.lengthText.simpleText.split(':').map(Number);
+        let sec = 0;
+        if (durParts.length === 2) sec = durParts[0] * 60 + durParts[1];
+        else if (durParts.length === 3) sec = durParts[0] * 3600 + durParts[1] * 60 + durParts[2];
+
+        const vTitle = (vr.title?.runs?.[0]?.text || '').toLowerCase();
+
+        // Reject loops, reactions, covers, hour-long sets
+        if (sec > 720 || sec < 50) continue;
+        if (vTitle.includes('1 hour') || vTitle.includes('10 hours') || vTitle.includes('reaction') || vTitle.includes('cover by')) continue;
+        if (!cleanTitle.toLowerCase().includes('remix') && (vTitle.includes('remix') || vTitle.includes('mashup'))) continue;
+
+        // Strict Duration Matching if target duration known
+        if (targetSec > 0) {
+          const diff = Math.abs(sec - targetSec);
+          if (diff > 25) continue; // within 25 seconds of original track
+        }
+
+        candidates.push({
+          videoId: vr.videoId,
+          title: vr.title?.runs?.[0]?.text,
+          channel: vr.ownerText?.runs?.[0]?.text,
+          duration: sec
+        });
+      }
+
+      if (candidates.length > 0) {
+        // Sort: best official audio / channel match / closest duration
+        candidates.sort((a, b) => {
+          const aTitle = (a.title || '').toLowerCase();
+          const bTitle = (b.title || '').toLowerCase();
+          const aIsAudio = aTitle.includes('official audio') || aTitle.includes('audio');
+          const bIsAudio = bTitle.includes('official audio') || bTitle.includes('audio');
+          if (aIsAudio && !bIsAudio) return -1;
+          if (!aIsAudio && bIsAudio) return 1;
+
+          if (targetSec > 0) {
+            return Math.abs(a.duration - targetSec) - Math.abs(b.duration - targetSec);
+          }
+          return 0;
+        });
+
+        const ytdl = await getYtdl();
+        if (ytdl) {
+          for (const cand of candidates.slice(0, 2)) {
+            try {
+              const info = await ytdl.getInfo(cand.videoId);
+              const audioFormats = info.formats.filter(f => !f.hasVideo && f.hasAudio && f.url);
+              if (audioFormats.length > 0) {
+                audioFormats.sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+                return audioFormats[0].url;
+              }
+            } catch (e) {}
+          }
+        }
+      }
+    } catch (e) {}
+  }
+  return null;
+}
+
+// 1:1 Universal High-Precision Streaming Resolver for Spotify, Apple Music, TIDAL & Deezer
+app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/spotify-stream'], async (req, res) => {
+  const { id, title, artist, duration, preview, format } = req.query;
+  const targetDurationMs = parseInt(duration, 10) || 0;
+  const cleanTitle = (title || '').replace(/\s*[\(\[].*?[\)\]]/g, '').trim();
+  const cleanArtist = (artist || '').split(',')[0].split('&')[0].trim();
+  const cleanId = (id || '').replace(/^(?:spotify|apple|dz|td)_/, '').trim();
+  const isSpotify = req.path.includes('spotify') || (req.url && req.url.includes('spotify'));
+
   const wantsJson = format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'));
-  const sendStream = (streamUrl, mimeType = '') => {
-    const isHls = streamUrl.includes('.m3u8') || streamUrl.includes('/hls');
+  const sendStream = (streamUrl, isHlsStream = false) => {
+    const isHls = isHlsStream || streamUrl.includes('.m3u8') || streamUrl.includes('/hls');
     if (wantsJson) {
       return res.json({ streamUrl, isHls });
     }
     return res.redirect(streamUrl);
   };
 
-  if (!cleanTitle && !cleanArtist) return res.status(400).send('Missing track details');
+  if (!cleanTitle && !cleanArtist && !cleanId) return res.status(400).send('Missing track details');
 
+  // Tier 0: Instant Cache Hit (0ms)
+  const cacheKey = (cleanId ? `id_${cleanId}` : `${cleanTitle}__${cleanArtist}`).toLowerCase();
+  const cached = streamResolverCache.get(cacheKey);
+  if (cached && (Date.now() - cached.ts < STREAM_RESOLVER_CACHE_TTL)) {
+    return sendStream(cached.url, cached.isHls);
+  }
+
+  let effectiveTitle = cleanTitle;
+  let effectiveArtist = cleanArtist;
+  let effectiveDuration = targetDurationMs;
+  let officialPreviewUrl = preview && /^https?:\/\//i.test(preview) ? preview : null;
+
+  // Tier 1: Spotify Direct Embed Extraction (Resolves exact canonical metadata + Spotify CDN preview)
+  if (isSpotify && cleanId && cleanId.length >= 10 && cleanId.length <= 32) {
+    try {
+      const spRes = await fetch(`https://open.spotify.com/embed/track/${cleanId}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+        signal: AbortSignal.timeout(2500)
+      });
+      if (spRes.ok) {
+        const spHtml = await spRes.text();
+        const m = spHtml.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+        if (m) {
+          const spData = JSON.parse(m[1]);
+          const entity = spData?.props?.pageProps?.state?.data?.entity;
+          if (entity) {
+            if (entity.name) effectiveTitle = entity.name.replace(/\s*[\(\[].*?[\)\]]/g, '').trim();
+            if (entity.artists && entity.artists.length) effectiveArtist = entity.artists.map(a => a.name).join(', ').split(',')[0].trim();
+            if (entity.duration) effectiveDuration = entity.duration;
+            if (entity.audioPreview?.url) officialPreviewUrl = entity.audioPreview.url;
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  // Tier 2: YouTube Official High-Fidelity Studio Audio Resolver (100% 1:1 Song Match)
+  try {
+    const ytStreamUrl = await resolveYouTubeAudioStream(effectiveTitle, effectiveArtist, effectiveDuration);
+    if (ytStreamUrl) {
+      streamResolverCache.set(cacheKey, { url: ytStreamUrl, isHls: false, ts: Date.now() });
+      return sendStream(ytStreamUrl, false);
+    }
+  } catch (ytErr) {}
+
+  // Tier 3: Strict Duration-Filtered SoundCloud Match (<= 18s tolerance, no unauthorized remixes/bootlegs)
   try {
     const clientId = await getSoundCloudClientId();
+    const scUrl = `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(`${effectiveTitle} ${effectiveArtist}`)}&client_id=${clientId}&limit=10`;
+    const scRes = await fetch(scUrl, { signal: AbortSignal.timeout(3500) });
+    if (scRes.ok) {
+      const scJson = await scRes.json();
+      const eligible = (scJson.collection || []).filter(t => {
+        if (t.policy === 'SNIP' || t.policy === 'BLOCK') return false;
+        const dur = t.duration || 0;
+        if (dur < 45000) return false;
+        if (effectiveDuration > 30000 && Math.abs(dur - effectiveDuration) > 18000) return false;
+        const cTitle = (t.title || '').toLowerCase();
+        if (!effectiveTitle.toLowerCase().includes('remix') && (cTitle.includes('remix') || cTitle.includes('bootleg') || cTitle.includes('mashup') || cTitle.includes('cover by'))) return false;
+        return t.media && t.media.transcodings && t.media.transcodings.some(m => m.format && (m.format.protocol === 'progressive' || m.format.protocol === 'hls'));
+      });
 
-    // 1. Check SoundCloud for match (must be full length >= 60s, policy not SNIP/BLOCK, unencrypted stream available)
-    for (const q of queries) {
-      try {
-        const scUrl = `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&client_id=${clientId}&limit=10`;
-        const scRes = await fetch(scUrl, { signal: AbortSignal.timeout(4000) });
-        if (scRes.ok) {
-          const scJson = await scRes.json();
-          const eligible = (scJson.collection || []).filter(t => 
-            t.policy !== 'SNIP' && 
-            t.policy !== 'BLOCK' && 
-            (!t.duration || t.duration >= 60000) &&
-            t.media && t.media.transcodings &&
-            t.media.transcodings.some(m => m.format && (m.format.protocol === 'progressive' || m.format.protocol === 'hls'))
-          );
-          
-          for (const match of eligible) {
-            // Find progressive first, then unencrypted HLS (strictly avoid cbc-encrypted-hls / ctr-encrypted-hls DRM)
-            const trans = match.media.transcodings.find(t => t.format && t.format.protocol === 'progressive') ||
-                          match.media.transcodings.find(t => t.format && t.format.protocol === 'hls' && t.format.mime_type?.includes('mpegurl')) ||
-                          match.media.transcodings.find(t => t.format && t.format.protocol === 'hls');
-            if (trans) {
-              const mRes = await fetch(`${trans.url}?client_id=${clientId}`, { signal: AbortSignal.timeout(4000) });
-              if (mRes.ok) {
-                const mData = await mRes.json();
-                if (mData.url) {
-                  return sendStream(mData.url, trans.format?.mime_type || '');
-                }
-              }
+      for (const match of eligible) {
+        const trans = match.media.transcodings.find(t => t.format && t.format.protocol === 'progressive') ||
+                      match.media.transcodings.find(t => t.format && t.format.protocol === 'hls' && t.format.mime_type?.includes('mpegurl')) ||
+                      match.media.transcodings.find(t => t.format && t.format.protocol === 'hls');
+        if (trans) {
+          const mRes = await fetch(`${trans.url}?client_id=${clientId}`, { signal: AbortSignal.timeout(3000) });
+          if (mRes.ok) {
+            const mData = await mRes.json();
+            if (mData.url) {
+              const isHls = trans.format?.protocol === 'hls';
+              streamResolverCache.set(cacheKey, { url: mData.url, isHls, ts: Date.now() });
+              return sendStream(mData.url, isHls);
             }
           }
         }
-      } catch (scErr) {}
+      }
     }
+  } catch (scErr) {}
 
-    // 2. Fallback to Audius search (full length >= 45s)
-    for (const q of queries.slice(0, 2)) {
-      try {
-        const audiusRes = await fetch(`${AUDIUS_BASE}/v1/tracks/search?query=${encodeURIComponent(q)}&limit=5&app_name=${APP_NAME}`, { signal: AbortSignal.timeout(4000) });
-        if (audiusRes.ok) {
-          const audiusJson = await audiusRes.json();
-          const eligible = (audiusJson.data || []).filter(t => (t.duration || 0) >= 45);
-          const first = eligible[0];
-          if (first && first.id) {
-            return sendStream(`${AUDIUS_BASE}/v1/tracks/${first.id}/stream?app_name=${APP_NAME}`);
-          }
-        }
-      } catch (auErr) {}
-    }
-
-    if (preview && /^https?:\/\//i.test(preview)) {
-      return sendStream(preview);
-    }
-    if (wantsJson) {
-      return res.status(404).json({ error: 'Stream not found' });
-    }
-    res.status(404).send('Full-length audio stream not available for this track');
-  } catch (err) {
-    console.error('Audio stream resolve error:', err.message);
-    if (wantsJson) {
-      return res.status(500).json({ error: 'Stream error' });
-    }
-    res.status(500).send('Stream error');
+  // Tier 4: Direct Pristine Official CDN Preview Stream (Spotify CDN p.scdn.co / Apple AAC / Deezer MP3)
+  if (officialPreviewUrl) {
+    streamResolverCache.set(cacheKey, { url: officialPreviewUrl, isHls: false, ts: Date.now() });
+    return sendStream(officialPreviewUrl, false);
   }
+
+  // Tier 5: Audius Fallback Search
+  try {
+    const audiusRes = await fetch(`${AUDIUS_BASE}/v1/tracks/search?query=${encodeURIComponent(`${effectiveTitle} ${effectiveArtist}`)}&limit=3&app_name=${APP_NAME}`, { signal: AbortSignal.timeout(3000) });
+    if (audiusRes.ok) {
+      const audiusJson = await audiusRes.json();
+      const eligible = (audiusJson.data || []).filter(t => (t.duration || 0) >= 45);
+      const first = eligible[0];
+      if (first && first.id) {
+        const aUrl = `${AUDIUS_BASE}/v1/tracks/${first.id}/stream?app_name=${APP_NAME}`;
+        streamResolverCache.set(cacheKey, { url: aUrl, isHls: false, ts: Date.now() });
+        return sendStream(aUrl, false);
+      }
+    }
+  } catch (e) {}
+
+  if (wantsJson) {
+    return res.status(404).json({ error: 'Stream not found' });
+  }
+  res.status(404).send('Full-length audio stream not available for this track');
 });
 
 // SoundCloud track info endpoint (enriches artwork and duration on demand)

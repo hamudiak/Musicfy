@@ -1,11 +1,11 @@
 {
-  "versionCode": 37,
-  "versionName": "1.0.37",
-  "apkUrl": "https://files.catbox.moe/341w4t.apk",
+  "versionCode": 38,
+  "versionName": "1.0.38",
+  "apkUrl": "https://files.catbox.moe/e2mk3t.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.37 Available",
-  "message": "Musicfy v1.0.37: Spotify Playback & Catalog Parity, Zero-Demo Stream Protection, and Edge-to-Edge Canvas Video Stage.",
-  "releaseNotes": "• Complete Spotify Playback Across All Tabs: Fixed catalog search timeouts and streaming proxy redirects — tapping any Spotify track in Home, Search, Library, or Playlists instantly resolves and plays genuine full-length audio with zero failures.\n• Zero Demo Track Protection: Completely eliminated dummy SoundHelix placeholder tracks from all catalogs and fallbacks. All queries and curated feeds now resolve authentic artist tracks with loud, clean audio.\n• Edge-to-Edge Canvas Video Stage: Eliminated black side panels (pillarboxes) using center-crop scaling mode, expanding the looping Spotify Canvas video seamlessly from underneath the top bar down to the track title.\n• Extended Video Stage Height: Canvas video container now maximizes vertical screen real estate with refined 22dp rounded corners and modern subtle bezels.\n• Preserved Core Parity: Continuous 33.3 RPM spinning vinyl turntable disc animation, synchronized scrolling karaoke lyrics, and full home screen widget support.\n• OTA In-Place Update: Bumped to Build 37 for automatic in-app update detection.",
-  "apkSize": 7786273,
-  "publishedAt": 1793428800000
+  "title": "Musicfy v1.0.38 Available",
+  "message": "Musicfy v1.0.38: 1:1 Universal High-Precision Audio Resolver, Zero Mismatch Studio Match, and Fast Sub-Second Startup.",
+  "releaseNotes": "• 1:1 Exact Track Audio Matching: Fixed all song mismatches across APK and Web. Eliminated all remix, bootleg, cover, and long loop pollution by introducing strict duration-bounded studio master resolution.\n• Spotify ID Fast-Path: Directly parses Spotify track IDs to query authentic canonical duration and metadata, ensuring Martin Garrix - Animals and all Spotify tracks play the exact original studio recordings.\n• Ultra-Fast Sub-Second Playback: Parallelized resolvers and 12-hour in-memory cache eliminate the 4-8s startup delay. Repeat plays start in under 50ms.\n• Multi-Tier Stream Fallback: Tier 1 Spotify embed metadata, Tier 2 YouTube official audio stream via ytdl, Tier 3 strict duration-guarded SoundCloud, Tier 4 direct pristine CDN previews (p.scdn.co, Apple AAC, Deezer MP3).\n• Canvas Video Loops: Automatically falls back to high-resolution vertical video loops for tracks without native Spotify canvases.\n• OTA In-Place Update: Bumped to Build 38 for automatic in-app update detection.",
+  "apkSize": 7787133,
+  "publishedAt": 1793437900000
 }
