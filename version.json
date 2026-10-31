@@ -1,10 +1,10 @@
 {
-  "versionCode": 33,
-  "versionName": "1.0.33",
+  "versionCode": 34,
+  "versionName": "1.0.34",
   "apkUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.33 Available",
-  "message": "Musicfy v1.0.33: Universal Spotify & Apple Music Playback, Unencrypted HLS Streaming Resolution, and Multi-Library Fixes.",
-  "releaseNotes": "• Fixed Spotify Tab Playback: Resolved native ExoPlayer stream initialization for Spotify tracks across all tabs (Home, Search, Artist, Playlists) with automated proxy negotiation and HLS MIME tagging.\n• Fixed Animals by Martin Garrix & Protected Tracks: Replaced DRM-encrypted SoundCloud transcodings (FairPlay / Sample-AES) with clean unencrypted progressive and standard HLS streams on both backend and Android client.\n• Seamless Web & APK Parity: Unified streaming resolution pipeline between the web app and native Android app for 100% playback consistency.\n• Preserved All Features: Continuous 33.3 RPM spinning vinyl turntable, hardware-accelerated looping video canvas toggle, LRCLIB sync karaoke lyrics, and all 3 home screen widgets.\n• Upgraded Build: Bumped to Build 33 (v1.0.33) for seamless OTA in-place updates.",
-  "apkSize": 7784093,
-  "publishedAt": 1793414340000
+  "title": "Musicfy v1.0.34 Available",
+  "message": "Musicfy v1.0.34: Audible Audio Engine Fix, Chunkless HLS Preparation Override, Track Selection Enforcer, and Build 34.",
+  "releaseNotes": "• Fixed Silent Playback on HLS Tracks: Resolved silent playback issue for tracks like 'Animals' by Martin Garrix and similar catalog items. Disabled chunkless preparation so ExoPlayer initializes audio decoders on actual segment inspection.\n• Forced Audio Track Selection: Enforced DefaultTrackSelector to prevent audio renderer de-selection on single-rendition audio HLS streams.\n• Fragmented MP4 Edit-List Workaround: Activated FLAG_WORKAROUND_IGNORE_EDIT_LISTS on FragmentedMp4Extractor to prevent audio desync and silent drops caused by non-standard edit lists.\n• Progressive Piped Streaming: Backend proxies now pipe HLS streams as continuous progressive audio for maximum web and client reliability.\n• Preserved All Core Features: Continuous 33.3 RPM spinning vinyl turntable, hardware-accelerated looping video canvas toggle, LRCLIB sync karaoke lyrics, and all 3 home screen widgets.\n• Upgraded Build: Bumped to Build 34 (v1.0.34) for seamless OTA in-place updates.",
+  "apkSize": 7784269,
+  "publishedAt": 1793415500000
 }
