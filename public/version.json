@@ -1,11 +1,12 @@
 {
-  "versionCode": 39,
-  "versionName": "1.0.39",
-  "apkUrl": "https://files.catbox.moe/gos3bi.apk",
+  "versionCode": 40,
+  "versionName": "1.0.40",
+  "apkUrl": "https://files.catbox.moe/y0kud4.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.39 Available",
-  "message": "Musicfy v1.0.39: 100% Reliable Playback across Apple Music, Spotify, Deezer & TIDAL with Zero Timeouts & True 1:1 Song Match.",
-  "releaseNotes": "• 100% Working Web & APK Playback for All 4 Services: Completely resolved playback across Apple Music, Spotify, Deezer, and TIDAL with sub-second startup (< 700ms).\n• Apple Music Audio/x-m4p Fix: Introduced transparent byte-range proxy serving normalized audio/mp4 to ensure zero codec errors or media playback failures across all desktop and mobile browsers.\n• TIDAL Direct Studio Preview: Integrated direct official TIDAL preview API providing 320kbps CloudFront MP3 streams matched 1:1 by track ID.\n• Deezer Fresh Preview Tokens: Added automatic dynamic Deezer token refreshing to eliminate 403 Forbidden errors.\n• Spotify Embed Direct CDN: Instant resolution of pristine p.scdn.co MP3 streams directly from Spotify track IDs with zero timeout delays.\n• Elimination of Serverless Timeouts: Fully removed fragile ytdl scrapers that caused 15s hangs on Vercel.",
-  "apkSize": 7787133,
-  "publishedAt": 1793444700000
+  "title": "Musicfy v1.0.40 Available",
+  "message": "Musicfy v1.0.40: 100% Full-Length Audio Playback Engine across Spotify, Apple Music, Deezer & TIDAL (Zero 30-Second Previews).",
+  "releaseNotes": "• 100% Full-Length Audio Playback: Completely eliminated 30-second previews across Web & Android. Tracks now play to the true studio master length (e.g. Zayn - Dusk Till Dawn plays full 3:58).\n• High-Fidelity Studio Audio Resolver: Multi-tier resolver maps tracks to pristine full-length progressive MP3 and fMP4 HLS AAC streams with strict ±25s duration matching.\n• Integrated Hls.js Engine: Seamless seekable hardware-accelerated HLS playback directly in desktop & mobile web browsers with accurate track timers.\n• Android Native HLS Architecture: ExoPlayer automatically switches between standard MP3 and HLS MediaSource for gapless full-length playback without truncation.",
+  "apkSize": 7787153,
+  "sha256": "C05C6577F2215D59D64530CB0EB882E17258B2803BBFBC3726C0CC8FEA5C026D",
+  "publishedAt": 1793448300000
 }
