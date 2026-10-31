@@ -1052,242 +1052,264 @@ async function proxyAudioStream(req, res, targetUrl, mimeType = 'audio/mp4') {
   }
 }
 
-// Fast non-blocking SoundCloud progressive MP3 fallback (< 2s, only unencrypted progressive MP3)
-async function resolveSoundCloudProgressiveMP3(title, artist, targetDurationMs) {
+// High-Fidelity 1:1 Full-Length Studio Audio Resolver (SoundCloud Full Masters + YouTube Fallback)
+async function resolveFullLengthAudio(cleanTitle, cleanArtist, targetDurationMs) {
+  if (!cleanTitle && !cleanArtist) return null;
+  const targetSec = Math.round((parseInt(targetDurationMs, 10) || 0) / 1000);
+
+  // 1. Tier 1: SoundCloud Full-Length Studio Master Match (progressive MP3 or fMP4 HLS)
   try {
-    const cleanTitle = (title || '').replace(/\s*[\(\[].*?[\)\]]/g, '').trim().toLowerCase();
-    const cleanArtist = (artist || '').split(',')[0].split('&')[0].trim().toLowerCase();
-    if (!cleanTitle && !cleanArtist) return null;
+    const key = await getSoundCloudClientId();
+    const q = `${cleanTitle} ${cleanArtist}`.trim();
+    const scUrl = `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&client_id=${key}&limit=8`;
+    const res = await fetch(scUrl, { signal: AbortSignal.timeout(3000) });
+    if (res.ok) {
+      const json = await res.json();
+      const tracks = json.collection || [];
+      const cleanTitleLower = cleanTitle.toLowerCase();
 
-    const clientId = await getSoundCloudClientId();
-    const q = `${cleanTitle} ${cleanArtist}`;
-    const scUrl = `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&client_id=${clientId}&limit=6`;
-    const res = await fetch(scUrl, { signal: AbortSignal.timeout(2000) });
-    if (!res.ok) return null;
-    const json = await res.json();
-    const tracks = json.collection || [];
-    const targetSec = Math.round((parseInt(targetDurationMs, 10) || 0) / 1000);
+      const candidates = [];
+      for (const t of tracks) {
+        if (t.policy === 'SNIP' || t.policy === 'BLOCK') continue;
+        const durSec = Math.round((t.duration || 0) / 1000);
+        // Exclude short clips (< 60s) or multi-hour mixes (> 900s)
+        if (durSec < 60 || durSec > 900) continue;
 
-    for (const t of tracks) {
-      if (t.policy === 'SNIP' || t.policy === 'BLOCK') continue;
-      const tTitle = (t.title || '').toLowerCase();
-      if (!cleanTitle.includes('remix') && (tTitle.includes('remix') || tTitle.includes('bootleg') || tTitle.includes('mashup'))) continue;
+        const tTitle = (t.title || '').toLowerCase();
+        // Reject remixes, bootlegs, mashups, slowed, sped up, live sets unless original title requested it
+        if (!cleanTitleLower.includes('remix') && (tTitle.includes('remix') || tTitle.includes('bootleg') || tTitle.includes('mashup') || tTitle.includes('slowed') || tTitle.includes('sped up') || tTitle.includes('1 hour') || tTitle.includes('tribute') || tTitle.includes('reaction'))) {
+          continue;
+        }
 
-      const durSec = Math.round((t.duration || 0) / 1000);
-      if (durSec < 40) continue;
-      if (targetSec > 30 && Math.abs(durSec - targetSec) > 20) continue;
+        // Strict Duration Matching if target duration is known (within 25 seconds)
+        if (targetSec > 30 && Math.abs(durSec - targetSec) > 25) {
+          continue;
+        }
 
-      const progressiveTrans = t.media?.transcodings?.find(m => m.format?.protocol === 'progressive');
-      if (progressiveTrans) {
-        const streamRes = await fetch(`${progressiveTrans.url}?client_id=${clientId}`, { signal: AbortSignal.timeout(1800) });
-        if (streamRes.ok) {
-          const sData = await streamRes.json();
-          if (sData.url) return sData.url;
+        const trans = t.media?.transcodings?.find(m => m.format?.protocol === 'progressive') ||
+                      t.media?.transcodings?.find(m => m.format?.protocol === 'hls' && m.format?.mime_type?.includes('audio/mp4')) ||
+                      t.media?.transcodings?.find(m => m.format?.protocol === 'hls');
+
+        if (trans) {
+          candidates.push({
+            title: t.title,
+            durSec,
+            diff: targetSec > 0 ? Math.abs(durSec - targetSec) : 0,
+            trans
+          });
+        }
+      }
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => a.diff - b.diff);
+        const best = candidates[0];
+        const mRes = await fetch(`${best.trans.url}?client_id=${key}`, { signal: AbortSignal.timeout(2500) });
+        if (mRes.ok) {
+          const mData = await mRes.json();
+          if (mData.url) {
+            return {
+              source: 'soundcloud',
+              title: best.title,
+              durationSec: best.durSec,
+              protocol: best.trans.format?.protocol,
+              isHls: best.trans.format?.protocol === 'hls',
+              streamUrl: mData.url
+            };
+          }
         }
       }
     }
-  } catch (e) {}
+  } catch (scErr) {}
+
+  // 2. Tier 2: YouTube Official Full Studio Track via ytdl
+  try {
+    const ytdl = await getYtdl();
+    if (ytdl) {
+      const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${cleanTitle} ${cleanArtist} official audio`);
+      const sRes = await fetch(searchUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept-Language': 'en-US,en;q=0.9'
+        },
+        signal: AbortSignal.timeout(2500)
+      });
+
+      if (sRes.ok) {
+        const html = await sRes.text();
+        const m = html.match(/var ytInitialData = ({[\s\S]*?});<\/script>/);
+        if (m) {
+          const data = JSON.parse(m[1]);
+          const contents = data.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents?.[0]?.itemSectionRenderer?.contents || [];
+          for (const c of contents) {
+            const vr = c.videoRenderer;
+            if (!vr || !vr.videoId || !vr.lengthText?.simpleText) continue;
+            const durParts = vr.lengthText.simpleText.split(':').map(Number);
+            let sec = 0;
+            if (durParts.length === 2) sec = durParts[0] * 60 + durParts[1];
+            else if (durParts.length === 3) sec = durParts[0] * 3600 + durParts[1] * 60 + durParts[2];
+
+            if (sec < 60 || sec > 720) continue;
+            if (targetSec > 30 && Math.abs(sec - targetSec) > 25) continue;
+
+            const info = await ytdl.getInfo(vr.videoId);
+            const audioFormats = info.formats.filter(f => !f.hasVideo && f.hasAudio && f.url);
+            if (audioFormats.length > 0) {
+              audioFormats.sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+              return {
+                source: 'youtube',
+                title: vr.title?.runs?.[0]?.text,
+                durationSec: sec,
+                protocol: 'progressive',
+                isHls: false,
+                streamUrl: audioFormats[0].url
+              };
+            }
+          }
+        }
+      }
+    }
+  } catch (ytErr) {}
+
   return null;
 }
 
-// 1. Spotify Stream Resolver (Instant 1:1 Spotify CDN Preview or Progressive Fallback)
-app.get('/api/spotify-stream', async (req, res) => {
-  const { id, preview, title, artist, duration } = req.query;
-  const cleanId = (id || '').replace(/^spotify_/, '').trim();
-  const cacheKey = `sp_${cleanId || (title + '__' + artist)}`.toLowerCase();
+// Unified Full-Length Audio Resolver Dispatcher with Preview Safeguard
+async function handleStreamResolution(req, res, serviceName, cleanId, title, artist, duration, preview) {
+  const cleanTitle = (title || '').replace(/\s*[\(\[].*?[\)\]]/g, '').trim();
+  const cleanArtist = (artist || '').split(',')[0].split('&')[0].trim();
+  const cacheKey = `${serviceName}_${cleanId || (cleanTitle + '__' + cleanArtist)}`.toLowerCase();
 
+  const wantsJson = req.query.format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'));
+
+  // 1. In-Memory Cache hit (0ms)
   const cached = streamResolverCache.get(cacheKey);
   if (cached && (Date.now() - cached.ts < STREAM_RESOLVER_CACHE_TTL)) {
-    if (req.query.format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'))) {
-      return res.json({ streamUrl: cached.url, isHls: false });
+    if (wantsJson) {
+      return res.json({ streamUrl: cached.url, isHls: cached.isHls, duration: cached.duration || 0 });
+    }
+    if (cached.source === 'youtube') {
+      return proxyAudioStream(req, res, cached.url, 'audio/mp4');
     }
     return res.redirect(cached.url);
   }
 
-  let streamUrl = preview && /^https?:\/\//i.test(preview) ? preview : null;
+  // 2. PRIMARY: Resolve Full-Length Studio Audio Master (>= 60s, SoundCloud / YouTube)
+  let fullMatch = null;
+  if (cleanTitle || cleanArtist) {
+    fullMatch = await resolveFullLengthAudio(cleanTitle, cleanArtist, duration);
+  }
 
-  if (!streamUrl && cleanId) {
+  if (fullMatch && fullMatch.streamUrl) {
+    streamResolverCache.set(cacheKey, {
+      url: fullMatch.streamUrl,
+      isHls: fullMatch.isHls,
+      source: fullMatch.source,
+      duration: fullMatch.durationSec,
+      ts: Date.now()
+    });
+
+    if (wantsJson) {
+      return res.json({
+        streamUrl: fullMatch.streamUrl,
+        isHls: fullMatch.isHls,
+        duration: fullMatch.durationSec,
+        source: fullMatch.source
+      });
+    }
+
+    if (fullMatch.source === 'youtube') {
+      return proxyAudioStream(req, res, fullMatch.streamUrl, 'audio/mp4');
+    }
+    return res.redirect(fullMatch.streamUrl);
+  }
+
+  // 3. FALLBACK: Service-specific preview stream (only if full track couldn't be resolved)
+  let fallbackUrl = preview && /^https?:\/\//i.test(preview) ? preview : null;
+
+  if (!fallbackUrl && serviceName === 'spotify' && cleanId) {
     try {
       const spRes = await fetch(`https://open.spotify.com/embed/track/${cleanId}`, {
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
-        signal: AbortSignal.timeout(2500)
+        signal: AbortSignal.timeout(2000)
       });
       if (spRes.ok) {
         const html = await spRes.text();
         const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
         if (m) {
           const spData = JSON.parse(m[1]);
-          const entity = spData?.props?.pageProps?.state?.data?.entity;
-          if (entity?.audioPreview?.url) {
-            streamUrl = entity.audioPreview.url;
-          }
+          fallbackUrl = spData?.props?.pageProps?.state?.data?.entity?.audioPreview?.url || null;
         }
       }
     } catch (e) {}
-  }
-
-  if (!streamUrl && (title || artist)) {
+  } else if (!fallbackUrl && serviceName === 'deezer' && cleanId) {
     try {
-      const scProgressive = await resolveSoundCloudProgressiveMP3(title, artist, duration);
-      if (scProgressive) streamUrl = scProgressive;
-    } catch (e) {}
-  }
-
-  if (!streamUrl) {
-    if (req.query.format === 'json') return res.status(404).json({ error: 'Stream not found' });
-    return res.status(404).send('Spotify stream not found');
-  }
-
-  streamResolverCache.set(cacheKey, { url: streamUrl, isHls: false, ts: Date.now() });
-
-  const wantsJson = req.query.format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'));
-  if (wantsJson) {
-    return res.json({ streamUrl, isHls: false });
-  }
-  return res.redirect(streamUrl);
-});
-
-// 2. Apple Music Stream Resolver (Transparent Audio Proxy to eliminate audio/x-m4p browser error)
-app.get('/api/apple-stream', async (req, res) => {
-  const { id, preview, title, artist, duration } = req.query;
-  const cleanId = (id || '').replace(/^apple_/, '').trim();
-  let previewUrl = preview && /^https?:\/\//i.test(preview) ? preview : null;
-
-  if (!previewUrl && cleanId) {
-    try {
-      const itunesRes = await fetch(`https://itunes.apple.com/lookup?id=${cleanId}&entity=song`, {
-        signal: AbortSignal.timeout(2500),
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
-      });
-      if (itunesRes.ok) {
-        const data = await itunesRes.json();
-        previewUrl = data.results?.[0]?.previewUrl || null;
-      }
-    } catch (e) {}
-  }
-
-  if (!previewUrl && (title || artist)) {
-    try {
-      const scProgressive = await resolveSoundCloudProgressiveMP3(title, artist, duration);
-      if (scProgressive) {
-        if (req.query.format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'))) {
-          return res.json({ streamUrl: scProgressive, isHls: false });
-        }
-        return res.redirect(scProgressive);
-      }
-    } catch (e) {}
-  }
-
-  if (!previewUrl) {
-    if (req.query.format === 'json') return res.status(404).json({ error: 'Stream not found' });
-    return res.status(404).send('Apple Music stream not found');
-  }
-
-  const wantsJson = req.query.format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'));
-  if (wantsJson) {
-    return res.json({ streamUrl: `/api/apple-stream?id=${cleanId}&preview=${encodeURIComponent(previewUrl)}`, isHls: false });
-  }
-
-  return proxyAudioStream(req, res, previewUrl, 'audio/mp4');
-});
-
-// 3. Deezer Stream Resolver (Direct 1:1 Deezer CDN MP3 Stream with dynamic auto-refresh)
-app.get('/api/deezer-stream', async (req, res) => {
-  const { id, preview, title, artist, duration } = req.query;
-  const cleanId = (id || '').replace(/^dz_/, '').trim();
-  const cacheKey = `dz_${cleanId || (title + '__' + artist)}`.toLowerCase();
-
-  const cached = streamResolverCache.get(cacheKey);
-  if (cached && (Date.now() - cached.ts < STREAM_RESOLVER_CACHE_TTL)) {
-    if (req.query.format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'))) {
-      return res.json({ streamUrl: cached.url, isHls: false });
-    }
-    return res.redirect(cached.url);
-  }
-
-  let streamUrl = preview && /^https?:\/\//i.test(preview) ? preview : null;
-
-  if (!streamUrl && cleanId) {
-    try {
-      const dzRes = await fetch(`https://api.deezer.com/track/${cleanId}`, {
-        signal: AbortSignal.timeout(2500)
-      });
+      const dzRes = await fetch(`https://api.deezer.com/track/${cleanId}`, { signal: AbortSignal.timeout(2000) });
       if (dzRes.ok) {
         const dzData = await dzRes.json();
-        if (dzData.preview) streamUrl = dzData.preview;
+        fallbackUrl = dzData.preview || null;
       }
     } catch (e) {}
-  }
-
-  if (!streamUrl && (title || artist)) {
-    try {
-      const scProgressive = await resolveSoundCloudProgressiveMP3(title, artist, duration);
-      if (scProgressive) streamUrl = scProgressive;
-    } catch (e) {}
-  }
-
-  if (!streamUrl) {
-    if (req.query.format === 'json') return res.status(404).json({ error: 'Stream not found' });
-    return res.status(404).send('Deezer stream not found');
-  }
-
-  streamResolverCache.set(cacheKey, { url: streamUrl, isHls: false, ts: Date.now() });
-
-  const wantsJson = req.query.format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'));
-  if (wantsJson) {
-    return res.json({ streamUrl, isHls: false });
-  }
-  return res.redirect(streamUrl);
-});
-
-// 4. TIDAL Stream Resolver (Direct 1:1 Amazon CloudFront 320kbps MP3 stream via x-tidal-token)
-app.get('/api/tidal-stream', async (req, res) => {
-  const { id, title, artist, duration } = req.query;
-  const cleanId = (id || '').replace(/^td_/, '').trim();
-  const cacheKey = `td_${cleanId || (title + '__' + artist)}`.toLowerCase();
-
-  const cached = streamResolverCache.get(cacheKey);
-  if (cached && (Date.now() - cached.ts < STREAM_RESOLVER_CACHE_TTL)) {
-    if (req.query.format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'))) {
-      return res.json({ streamUrl: cached.url, isHls: false });
-    }
-    return res.redirect(cached.url);
-  }
-
-  let streamUrl = null;
-
-  if (cleanId) {
+  } else if (!fallbackUrl && serviceName === 'tidal' && cleanId) {
     try {
       const tdRes = await fetch(`https://api.tidal.com/v1/tracks/${cleanId}/previewurl?countryCode=US`, {
         headers: { 'x-tidal-token': TIDAL_TOKEN },
-        signal: AbortSignal.timeout(2500)
+        signal: AbortSignal.timeout(2000)
       });
       if (tdRes.ok) {
         const tdData = await tdRes.json();
-        if (tdData.url) streamUrl = tdData.url;
+        fallbackUrl = tdData.url || null;
+      }
+    } catch (e) {}
+  } else if (!fallbackUrl && serviceName === 'apple' && cleanId) {
+    try {
+      const itunesRes = await fetch(`https://itunes.apple.com/lookup?id=${cleanId}&entity=song`, { signal: AbortSignal.timeout(2000) });
+      if (itunesRes.ok) {
+        const d = await itunesRes.json();
+        fallbackUrl = d.results?.[0]?.previewUrl || null;
       }
     } catch (e) {}
   }
 
-  if (!streamUrl && (title || artist)) {
-    try {
-      const scProgressive = await resolveSoundCloudProgressiveMP3(title, artist, duration);
-      if (scProgressive) streamUrl = scProgressive;
-    } catch (e) {}
+  if (fallbackUrl) {
+    if (wantsJson) {
+      return res.json({ streamUrl: fallbackUrl, isHls: false, isPreview: true });
+    }
+    if (serviceName === 'apple') {
+      return proxyAudioStream(req, res, fallbackUrl, 'audio/mp4');
+    }
+    return res.redirect(fallbackUrl);
   }
 
-  if (!streamUrl) {
-    if (req.query.format === 'json') return res.status(404).json({ error: 'Stream not found' });
-    return res.status(404).send('TIDAL stream not found');
-  }
+  if (wantsJson) return res.status(404).json({ error: 'Stream not found' });
+  return res.status(404).send('Audio stream not available');
+}
 
-  streamResolverCache.set(cacheKey, { url: streamUrl, isHls: false, ts: Date.now() });
+// 1. Spotify Stream Resolver
+app.get('/api/spotify-stream', async (req, res) => {
+  const { id, preview, title, artist, duration } = req.query;
+  const cleanId = (id || '').replace(/^spotify_/, '').trim();
+  return handleStreamResolution(req, res, 'spotify', cleanId, title, artist, duration, preview);
+});
 
-  const wantsJson = req.query.format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'));
-  if (wantsJson) {
-    return res.json({ streamUrl, isHls: false });
-  }
-  return res.redirect(streamUrl);
+// 2. Apple Music Stream Resolver
+app.get('/api/apple-stream', async (req, res) => {
+  const { id, preview, title, artist, duration } = req.query;
+  const cleanId = (id || '').replace(/^apple_/, '').trim();
+  return handleStreamResolution(req, res, 'apple', cleanId, title, artist, duration, preview);
+});
+
+// 3. Deezer Stream Resolver
+app.get('/api/deezer-stream', async (req, res) => {
+  const { id, preview, title, artist, duration } = req.query;
+  const cleanId = (id || '').replace(/^dz_/, '').trim();
+  return handleStreamResolution(req, res, 'deezer', cleanId, title, artist, duration, preview);
+});
+
+// 4. TIDAL Stream Resolver
+app.get('/api/tidal-stream', async (req, res) => {
+  const { id, preview, title, artist, duration } = req.query;
+  const cleanId = (id || '').replace(/^td_/, '').trim();
+  return handleStreamResolution(req, res, 'tidal', cleanId, title, artist, duration, preview);
 });
 
 // SoundCloud track info endpoint (enriches artwork and duration on demand)

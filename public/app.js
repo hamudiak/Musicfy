@@ -2937,15 +2937,78 @@ async function playTrack(track, idx) {
   dom.currentTime.textContent = '0:00';
   dom.totalTime.textContent = formatTime(track.duration);
 
-  // Play stream via HTML5 Audio directly (from local blob or remote stream)
-  state.audio.src = audioUrl;
-  state.audio.play().catch(e => {
-    console.log('Autoplay deferred or blocked:', e);
-    if (!navigator.onLine && !isOfflineCached) {
-      state.isPlaying = false;
-      updatePlayPauseIcon();
+  // Play stream via HTML5 Audio directly (from local blob or remote stream) with full HLS support
+  let streamToPlay = audioUrl;
+  let isHlsStream = false;
+
+  if (navigator.onLine && !isOfflineCached && audioUrl.startsWith('/api/')) {
+    try {
+      const sep = audioUrl.includes('?') ? '&' : '?';
+      const jsonRes = await fetch(`${audioUrl}${sep}format=json`, { signal: AbortSignal.timeout(3000) });
+      if (jsonRes.ok) {
+        const sData = await jsonRes.json();
+        if (sData.streamUrl) {
+          streamToPlay = sData.streamUrl;
+          isHlsStream = !!sData.isHls || streamToPlay.includes('.m3u8') || streamToPlay.includes('/hls');
+          if (sData.duration && sData.duration > 30) {
+            track.duration = sData.duration * 1000;
+            dom.totalTime.textContent = formatTime(track.duration);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Fast stream format resolution fallback:', e);
     }
-  });
+  } else {
+    isHlsStream = streamToPlay.includes('.m3u8') || streamToPlay.includes('/hls');
+  }
+
+  if (isHlsStream && window.Hls && Hls.isSupported()) {
+    if (state.hls) {
+      state.hls.destroy();
+      state.hls = null;
+    }
+    state.hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: true
+    });
+    state.hls.loadSource(streamToPlay);
+    state.hls.attachMedia(state.audio);
+    state.hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      state.audio.play().catch(e => console.log('HLS play error:', e));
+    });
+    state.hls.on(Hls.Events.ERROR, (event, data) => {
+      if (data.fatal) {
+        console.warn('Fatal HLS error, fallback to direct audio src:', data.type);
+        if (state.hls) {
+          state.hls.destroy();
+          state.hls = null;
+        }
+        state.audio.src = audioUrl;
+        state.audio.play().catch(err => console.log('Direct fallback error:', err));
+      }
+    });
+  } else if (isHlsStream && state.audio.canPlayType('application/vnd.apple.mpegurl')) {
+    if (state.hls) {
+      state.hls.destroy();
+      state.hls = null;
+    }
+    state.audio.src = streamToPlay;
+    state.audio.play().catch(e => console.log('Native HLS play error:', e));
+  } else {
+    if (state.hls) {
+      state.hls.destroy();
+      state.hls = null;
+    }
+    state.audio.src = streamToPlay;
+    state.audio.play().catch(e => {
+      console.log('Autoplay deferred or blocked:', e);
+      if (!navigator.onLine && !isOfflineCached) {
+        state.isPlaying = false;
+        updatePlayPauseIcon();
+      }
+    });
+  }
   state.isPlaying = true;
   updatePlayPauseIcon();
 
