@@ -1021,17 +1021,6 @@ app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/s
     if (wantsJson) {
       return res.json({ streamUrl, isHls });
     }
-    if (isHls) {
-      const isMp4 = mimeType.includes('mp4') || streamUrl.includes('aac_') || streamUrl.includes('.mp4');
-      res.setHeader('Content-Type', isMp4 ? 'audio/mp4' : 'audio/mpeg');
-      res.setHeader('Accept-Ranges', 'bytes');
-      const hlsStream = m3u8(streamUrl);
-      hlsStream.on('error', (err) => {
-        console.warn('HLS stream pipe error:', err.message);
-        if (!res.headersSent) res.status(500).end();
-      });
-      return hlsStream.pipe(res);
-    }
     return res.redirect(streamUrl);
   };
 

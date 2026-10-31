@@ -1,11 +1,11 @@
 {
-  "versionCode": 36,
-  "versionName": "1.0.36",
-  "apkUrl": "https://files.catbox.moe/nrv02k.apk",
+  "versionCode": 37,
+  "versionName": "1.0.37",
+  "apkUrl": "https://files.catbox.moe/341w4t.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.36 Available",
-  "message": "Musicfy v1.0.36: Full Progressive Audio Streaming Parity, Universal Audio Audibility Fix, and Turntable Canvas Crossfade.",
-  "releaseNotes": "• Complete Web Audio Parity: Android streaming proxy directly mirrors Web architecture, ensuring 100% full-length playback across all Spotify, Apple Music, TIDAL, Deezer, and SoundCloud tracks.\n• Universal Audibility Fix: Resolved silent playback issue on fragmented MP4/HLS streams (e.g. Animals by Martin Garrix) — ExoPlayer now correctly decodes and plays audio with full audibility and volume.\n• Smooth Turntable Canvas Crossfade: Fixed TextureView surface rendering bug — tapping the spinning vinyl record now instantly and seamlessly crossfades into the vertical looping Spotify video.\n• Direct Turntable Tap Detection: Added dedicated click listeners across vinyl disk, record assembly, and center stage, with informative toast guidance when Looping Video toggle is off.\n• Zero-Auth Candidate Lookahead: Bootstrapped high-speed Spotify Pathfinder search to discover official Spotify track IDs and official Spotify CDN (canvaz.scdn.co) canvas loops.\n• Preserved Core Features: Continuous 33.3 RPM spinning vinyl turntable, LRCLIB sync karaoke lyrics, and all 3 home screen widgets.\n• Upgraded Build: Bumped to Build 36 (v1.0.36) for seamless OTA in-place updates.",
-  "apkSize": 7785505,
-  "publishedAt": 1793425700000
+  "title": "Musicfy v1.0.37 Available",
+  "message": "Musicfy v1.0.37: Spotify Playback & Catalog Parity, Zero-Demo Stream Protection, and Edge-to-Edge Canvas Video Stage.",
+  "releaseNotes": "• Complete Spotify Playback Across All Tabs: Fixed catalog search timeouts and streaming proxy redirects — tapping any Spotify track in Home, Search, Library, or Playlists instantly resolves and plays genuine full-length audio with zero failures.\n• Zero Demo Track Protection: Completely eliminated dummy SoundHelix placeholder tracks from all catalogs and fallbacks. All queries and curated feeds now resolve authentic artist tracks with loud, clean audio.\n• Edge-to-Edge Canvas Video Stage: Eliminated black side panels (pillarboxes) using center-crop scaling mode, expanding the looping Spotify Canvas video seamlessly from underneath the top bar down to the track title.\n• Extended Video Stage Height: Canvas video container now maximizes vertical screen real estate with refined 22dp rounded corners and modern subtle bezels.\n• Preserved Core Parity: Continuous 33.3 RPM spinning vinyl turntable disc animation, synchronized scrolling karaoke lyrics, and full home screen widget support.\n• OTA In-Place Update: Bumped to Build 37 for automatic in-app update detection.",
+  "apkSize": 7786273,
+  "publishedAt": 1793428800000
 }
