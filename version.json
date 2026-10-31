@@ -1,10 +1,10 @@
 {
-  "versionCode": 32,
-  "versionName": "1.0.32",
+  "versionCode": 33,
+  "versionName": "1.0.33",
   "apkUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "New Update Available",
-  "message": "Musicfy v1.0.32: 6th Music Library Integration (Spotify), Preserved v1.0.26 Vinyl Turntable & Canvas Video Stage, LRCLIB Synced Karaoke, and Multi-Catalog Filters.",
-  "releaseNotes": "• 6th Music Library Added (Spotify): Seamlessly search and stream official Spotify catalogs alongside Apple Music, TIDAL, Deezer, SoundCloud, and Audius with zero user credentials and zero login.\n• Preserved 1.0.26 Turntable & Canvas Video: Continuous 33.3 RPM spinning vinyl disc animation, hardware-accelerated looping video canvas with zero-flicker onRenderedFirstFrame crossfade, and Info dialog toggle switch.\n• Multi-Library Catalog Filters: Seamlessly toggle between All Catalogs, Apple Music, Spotify, TIDAL, Deezer, SoundCloud, and Audius in Search and Artist views.\n• Synchronized Karaoke Lyrics: Real-time synced line-by-line scrolling via LRCLIB.\n• Home Screen Widgets: All 3 interactive widgets (Compact, Glass, Vinyl) preserved and operational.\n• Upgraded Build: Bumped to Build 32 (v1.0.32) for seamless OTA in-place updates.",
-  "apkSize": 7780937,
-  "publishedAt": 1793410080000
+  "title": "Musicfy v1.0.33 Available",
+  "message": "Musicfy v1.0.33: Universal Spotify & Apple Music Playback, Unencrypted HLS Streaming Resolution, and Multi-Library Fixes.",
+  "releaseNotes": "• Fixed Spotify Tab Playback: Resolved native ExoPlayer stream initialization for Spotify tracks across all tabs (Home, Search, Artist, Playlists) with automated proxy negotiation and HLS MIME tagging.\n• Fixed Animals by Martin Garrix & Protected Tracks: Replaced DRM-encrypted SoundCloud transcodings (FairPlay / Sample-AES) with clean unencrypted progressive and standard HLS streams on both backend and Android client.\n• Seamless Web & APK Parity: Unified streaming resolution pipeline between the web app and native Android app for 100% playback consistency.\n• Preserved All Features: Continuous 33.3 RPM spinning vinyl turntable, hardware-accelerated looping video canvas toggle, LRCLIB sync karaoke lyrics, and all 3 home screen widgets.\n• Upgraded Build: Bumped to Build 33 (v1.0.33) for seamless OTA in-place updates.",
+  "apkSize": 7784093,
+  "publishedAt": 1793414340000
 }

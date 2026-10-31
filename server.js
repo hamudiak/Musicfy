@@ -1005,7 +1005,7 @@ app.get('/api/sc-stream', async (req, res) => {
 
 // Streaming proxy for TIDAL, Deezer, Apple Music & Spotify tracks: seamlessly resolves matching full-length audio stream
 app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/spotify-stream'], async (req, res) => {
-  const { id, title, artist, preview } = req.query;
+  const { id, title, artist, preview, format } = req.query;
   const cleanTitle = (title || '').replace(/\s*[\(\[].*?[\)\]]/g, '').trim();
   const cleanArtist = (artist || '').split(',')[0].split('&')[0].trim();
   const queries = [
@@ -1015,28 +1015,45 @@ app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/s
     cleanTitle
   ].filter(Boolean);
 
+  const wantsJson = format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'));
+  const sendStream = (streamUrl) => {
+    const isHls = streamUrl.includes('.m3u8') || streamUrl.includes('/hls');
+    if (wantsJson) {
+      return res.json({ streamUrl, isHls });
+    }
+    return res.redirect(streamUrl);
+  };
+
   if (!cleanTitle && !cleanArtist) return res.status(400).send('Missing track details');
 
   try {
     const clientId = await getSoundCloudClientId();
 
-    // 1. Check SoundCloud for match (must be full length >= 60s, policy not SNIP/BLOCK)
+    // 1. Check SoundCloud for match (must be full length >= 60s, policy not SNIP/BLOCK, unencrypted stream available)
     for (const q of queries) {
       try {
         const scUrl = `https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&client_id=${clientId}&limit=10`;
         const scRes = await fetch(scUrl, { signal: AbortSignal.timeout(4000) });
         if (scRes.ok) {
           const scJson = await scRes.json();
-          const eligible = (scJson.collection || []).filter(t => t.policy !== 'SNIP' && t.policy !== 'BLOCK' && (!t.duration || t.duration >= 60000));
-          const match = eligible[0];
-          if (match && match.media && match.media.transcodings && match.media.transcodings.length) {
-            const trans = match.media.transcodings.find(t => t.format && t.format.protocol === 'progressive') || match.media.transcodings[0];
+          const eligible = (scJson.collection || []).filter(t => 
+            t.policy !== 'SNIP' && 
+            t.policy !== 'BLOCK' && 
+            (!t.duration || t.duration >= 60000) &&
+            t.media && t.media.transcodings &&
+            t.media.transcodings.some(m => m.format && (m.format.protocol === 'progressive' || m.format.protocol === 'hls'))
+          );
+          
+          for (const match of eligible) {
+            // Find progressive first, then unencrypted HLS (strictly avoid cbc-encrypted-hls / ctr-encrypted-hls DRM)
+            const trans = match.media.transcodings.find(t => t.format && t.format.protocol === 'progressive') ||
+                          match.media.transcodings.find(t => t.format && t.format.protocol === 'hls');
             if (trans) {
               const mRes = await fetch(`${trans.url}?client_id=${clientId}`, { signal: AbortSignal.timeout(4000) });
               if (mRes.ok) {
                 const mData = await mRes.json();
                 if (mData.url) {
-                  return res.redirect(mData.url);
+                  return sendStream(mData.url);
                 }
               }
             }
@@ -1054,18 +1071,24 @@ app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/s
           const eligible = (audiusJson.data || []).filter(t => (t.duration || 0) >= 45);
           const first = eligible[0];
           if (first && first.id) {
-            return res.redirect(`${AUDIUS_BASE}/v1/tracks/${first.id}/stream?app_name=${APP_NAME}`);
+            return sendStream(`${AUDIUS_BASE}/v1/tracks/${first.id}/stream?app_name=${APP_NAME}`);
           }
         }
       } catch (auErr) {}
     }
 
     if (preview && /^https?:\/\//i.test(preview)) {
-      return res.redirect(preview);
+      return sendStream(preview);
+    }
+    if (wantsJson) {
+      return res.status(404).json({ error: 'Stream not found' });
     }
     res.status(404).send('Full-length audio stream not available for this track');
   } catch (err) {
     console.error('Audio stream resolve error:', err.message);
+    if (wantsJson) {
+      return res.status(500).json({ error: 'Stream error' });
+    }
     res.status(500).send('Stream error');
   }
 });
