@@ -1016,13 +1016,14 @@ app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/s
   ].filter(Boolean);
 
   const wantsJson = format === 'json' || (req.headers.accept && req.headers.accept.includes('application/json'));
-  const sendStream = (streamUrl) => {
+  const sendStream = (streamUrl, mimeType = '') => {
     const isHls = streamUrl.includes('.m3u8') || streamUrl.includes('/hls');
     if (wantsJson) {
       return res.json({ streamUrl, isHls });
     }
     if (isHls) {
-      res.setHeader('Content-Type', 'audio/mpeg');
+      const isMp4 = mimeType.includes('mp4') || streamUrl.includes('aac_') || streamUrl.includes('.mp4');
+      res.setHeader('Content-Type', isMp4 ? 'audio/mp4' : 'audio/mpeg');
       res.setHeader('Accept-Ranges', 'bytes');
       const hlsStream = m3u8(streamUrl);
       hlsStream.on('error', (err) => {
@@ -1057,13 +1058,14 @@ app.get(['/api/tidal-stream', '/api/deezer-stream', '/api/apple-stream', '/api/s
           for (const match of eligible) {
             // Find progressive first, then unencrypted HLS (strictly avoid cbc-encrypted-hls / ctr-encrypted-hls DRM)
             const trans = match.media.transcodings.find(t => t.format && t.format.protocol === 'progressive') ||
+                          match.media.transcodings.find(t => t.format && t.format.protocol === 'hls' && t.format.mime_type?.includes('mpegurl')) ||
                           match.media.transcodings.find(t => t.format && t.format.protocol === 'hls');
             if (trans) {
               const mRes = await fetch(`${trans.url}?client_id=${clientId}`, { signal: AbortSignal.timeout(4000) });
               if (mRes.ok) {
                 const mData = await mRes.json();
                 if (mData.url) {
-                  return sendStream(mData.url);
+                  return sendStream(mData.url, trans.format?.mime_type || '');
                 }
               }
             }

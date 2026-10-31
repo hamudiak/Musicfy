@@ -1,10 +1,11 @@
 {
-  "versionCode": 35,
-  "versionName": "1.0.35",
-  "apkUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.35 Available",
-  "message": "Musicfy v1.0.35: Native Spotify Canvas Engine, Cross-Catalog Visualizer Matching, and Black-Screen Watchdog Safeguard.",
-  "releaseNotes": "• Native Spotify Canvas Engine: Integrated native Protocol Buffer & Pathfinder resolution directly into the backend for official Spotify CDN (canvaz.scdn.co) looping videos.\n• Multi-Catalog Visualizer Matching: Added intelligent title and artist matching linking Apple Music, SoundCloud, TIDAL, Deezer, and Audius tracks to canonical Spotify Canvas loops.\n• Black-Screen Watchdog Safeguard: Eliminated black screen glitches — the vinyl turntable now remains spinning until the video has decoded its first frame, and gracefully falls back to vinyl if video is unavailable.\n• Direct TrackId Lookahead: Android app now supplies track IDs directly to the backend for instantaneous 1ms canvas preloading.\n• Purged Localhost Cache: Cleaned all broken local network and scraper paths from disk cache, preserving only verified global CDN links.\n• Preserved Core Features: Continuous 33.3 RPM spinning vinyl turntable, LRCLIB sync karaoke lyrics, and all 3 home screen widgets.\n• Upgraded Build: Bumped to Build 35 (v1.0.35) for seamless OTA in-place updates.",
-  "apkSize": 7785065,
-  "publishedAt": 1793416000000
+  "versionCode": 36,
+  "versionName": "1.0.36",
+  "apkUrl": "https://files.catbox.moe/nrv02k.apk",
+  "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
+  "title": "Musicfy v1.0.36 Available",
+  "message": "Musicfy v1.0.36: Full Progressive Audio Streaming Parity, Universal Audio Audibility Fix, and Turntable Canvas Crossfade.",
+  "releaseNotes": "• Complete Web Audio Parity: Android streaming proxy directly mirrors Web architecture, ensuring 100% full-length playback across all Spotify, Apple Music, TIDAL, Deezer, and SoundCloud tracks.\n• Universal Audibility Fix: Resolved silent playback issue on fragmented MP4/HLS streams (e.g. Animals by Martin Garrix) — ExoPlayer now correctly decodes and plays audio with full audibility and volume.\n• Smooth Turntable Canvas Crossfade: Fixed TextureView surface rendering bug — tapping the spinning vinyl record now instantly and seamlessly crossfades into the vertical looping Spotify video.\n• Direct Turntable Tap Detection: Added dedicated click listeners across vinyl disk, record assembly, and center stage, with informative toast guidance when Looping Video toggle is off.\n• Zero-Auth Candidate Lookahead: Bootstrapped high-speed Spotify Pathfinder search to discover official Spotify track IDs and official Spotify CDN (canvaz.scdn.co) canvas loops.\n• Preserved Core Features: Continuous 33.3 RPM spinning vinyl turntable, LRCLIB sync karaoke lyrics, and all 3 home screen widgets.\n• Upgraded Build: Bumped to Build 36 (v1.0.36) for seamless OTA in-place updates.",
+  "apkSize": 7785505,
+  "publishedAt": 1793425700000
 }
