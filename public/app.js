@@ -2674,6 +2674,14 @@ function setupPlayback() {
     }
 
     // When online: prevent infinite cascade if consecutive tracks fail
+    const track = state.currentTrack;
+    if (track && track.previewUrl && audio.src && !audio.src.endsWith(track.previewUrl) && !audio.src.includes(encodeURIComponent(track.previewUrl))) {
+      console.log('Stream load error, attempting fallback preview URL:', track.previewUrl);
+      audio.src = track.previewUrl;
+      audio.play().catch(err => console.log('Preview fallback play error:', err));
+      return;
+    }
+
     state.playbackFailures = (state.playbackFailures || 0) + 1;
     if (state.playbackFailures >= 2) {
       state.isPlaying = false;
