@@ -147,5 +147,79 @@
     ],
     "createdAt": 1793448200000,
     "updatedAt": 1793448200000
+  },
+  {
+    "id": "pl_trendy2026",
+    "title": "Trendy2026",
+    "name": "Trendy2026",
+    "description": "Top trending club masters, progressive dance hits and energetic festival anthems 2026.",
+    "isPublic": true,
+    "creatorId": "user_current_owner",
+    "creatorName": "You",
+    "artworkUrl": "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80",
+    "tracks": [
+      {
+        "id": "sc_avicii_waiting_for_love",
+        "title": "Avicii - Waiting For Love CRESCENT2",
+        "artist": "Avicii",
+        "album": "Waiting For Love",
+        "artworkUrl": "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80",
+        "streamUrl": "/api/sc-stream?url=https%3A%2F%2Fsoundcloud.com%2Favicii%2Fwaiting-for-love",
+        "duration": 693000,
+        "durationMs": 693000,
+        "genre": "Dance",
+        "source": "SoundCloud"
+      },
+      {
+        "id": "spotify_tiesto_the_motto",
+        "title": "The Motto",
+        "artist": "Tiësto, Ava Max",
+        "album": "The Motto",
+        "artworkUrl": "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/spotify-stream?title=The%20Motto&artist=Tiesto%20Ava%20Max&duration=165000",
+        "duration": 165000,
+        "durationMs": 165000,
+        "genre": "Dance",
+        "source": "Spotify"
+      },
+      {
+        "id": "spotify_tiesto_the_business",
+        "title": "The Business",
+        "artist": "Tiësto",
+        "album": "The Business",
+        "artworkUrl": "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/spotify-stream?title=The%20Business&artist=Tiesto&duration=164000",
+        "duration": 164000,
+        "durationMs": 164000,
+        "genre": "Dance",
+        "source": "Spotify"
+      },
+      {
+        "id": "spotify_5D15o4U8528E7k4gV8h7tS",
+        "title": "Dusk Till Dawn",
+        "artist": "Zayn ft. Sia",
+        "album": "Dusk Till Dawn",
+        "artworkUrl": "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80",
+        "streamUrl": "/api/spotify-stream?title=Dusk%20Till%20Dawn&artist=Zayn&duration=239000",
+        "duration": 239000,
+        "durationMs": 239000,
+        "genre": "Pop",
+        "source": "Spotify"
+      },
+      {
+        "id": "spotify_0VjIjW4GlUZAMYd2vXMi3b",
+        "title": "Blinding Lights",
+        "artist": "The Weeknd",
+        "album": "After Hours",
+        "artworkUrl": "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/spotify-stream?title=Blinding%20Lights&artist=The%20Weeknd&duration=200000",
+        "duration": 200000,
+        "durationMs": 200000,
+        "genre": "Synthpop",
+        "source": "Spotify"
+      }
+    ],
+    "createdAt": 1793836800000,
+    "updatedAt": 1793836800000
   }
 ]

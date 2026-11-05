@@ -436,9 +436,9 @@
 
         <!-- Playlist Detail Page (Modeled after Author / Artist page) -->
         <section class="view" id="playlistDetailView">
-          <button class="back-link-btn" id="playlistDetailBackBtn">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M11 1L4 8l7 7"/></svg>
-            <span>Back</span>
+          <button class="back-link-btn" id="playlistDetailBackBtn" title="Back to Playlists">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            <span>Back to Playlists</span>
           </button>
           <div class="playlist-hero">
             <div class="playlist-cover-wrapper">
@@ -453,32 +453,20 @@
               <p id="playlistHeroSubtitle" class="playlist-hero-subtitle">Created by — • 0 tracks</p>
               <div class="playlist-hero-actions">
                 <button class="playlist-play-btn" id="btnPlayAllPlaylist">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                   <span>Play All</span>
                 </button>
 
-                <!-- Offline Play / Download All Toggle -->
-                <div class="playlist-offline-container">
-                  <label class="offline-toggle-label" for="playlistOfflineAllCheckbox" title="Save this playlist for offline playback">
-                    <input type="checkbox" id="playlistOfflineAllCheckbox" class="offline-toggle-input">
-                    <span class="offline-toggle-track">
-                      <span class="offline-toggle-thumb"></span>
-                    </span>
-                    <span class="offline-toggle-title">Save Offline</span>
-                  </label>
-                  <div class="offline-status-badge" id="playlistOfflineStatusBadge" style="display:none">
-                    <span id="playlistOfflineStatusText" class="offline-status-text">Downloading...</span>
-                  </div>
-                </div>
-
-                <button class="playlist-action-btn" id="btnSharePlaylist" title="Share Playlist link">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
-                  <span>Share</span>
+                <button class="playlist-hero-action-btn" id="btnDownloadPlaylist" title="Save Offline (Download All)" aria-label="Save Offline">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 </button>
 
-                <button class="playlist-action-btn danger" id="btnDeletePlaylist" style="display:none;" title="Delete this playlist">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                  <span>Delete</span>
+                <button class="playlist-hero-action-btn" id="btnSharePlaylist" title="Share Playlist link" aria-label="Share Playlist Link">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                </button>
+
+                <button class="playlist-hero-action-btn danger" id="btnDeletePlaylist" style="display:none;" title="Delete this playlist" aria-label="Delete this playlist">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
               </div>
             </div>
@@ -488,6 +476,15 @@
             <div class="artist-section-header">
               <h2 class="section-title">Playlist Tracks</h2>
               <span class="artist-tracks-count" id="playlistTracksCount">0 songs</span>
+            </div>
+            <div class="track-list-table-header">
+              <span class="col-hdr num">#</span>
+              <span class="col-hdr title">Title</span>
+              <span class="col-hdr album">Album</span>
+              <span class="col-hdr duration">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+              </span>
+              <span class="col-hdr actions"></span>
             </div>
             <div class="track-list" id="playlistTracksList">
               <div class="empty-state">

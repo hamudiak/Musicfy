@@ -4307,69 +4307,262 @@ body {
   font-size: 10px;
 }
 
-/* Playlist track row in detail view */
-.playlist-track-row {
-  display: flex;
+/* Playlist detail track row & table header */
+.track-list-table-header {
+  display: grid;
+  grid-template-columns: 40px 48px minmax(180px, 1.4fr) minmax(120px, 1fr) 70px 110px;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: 16px;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: #727272;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.track-list-table-header .col-hdr.num {
+  text-align: center;
+}
+
+.track-list-table-header .col-hdr.duration {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.playlist-track-row {
+  display: grid !important;
+  grid-template-columns: 40px 48px minmax(180px, 1.4fr) minmax(120px, 1fr) 70px 110px;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 12px;
   border-radius: 8px;
   cursor: pointer;
   transition: background 0.15s ease;
+  position: relative;
 }
 
 .playlist-track-row:hover {
   background: rgba(255, 255, 255, 0.07);
 }
 
-.playlist-track-row .track-num {
-  width: 20px;
-  text-align: right;
-  font-size: 13px;
-  color: #888;
-  flex-shrink: 0;
+.playlist-track-row.playing {
+  background: rgba(30, 215, 96, 0.1);
 }
 
-.playlist-track-row .track-art-sm {
-  width: 42px;
-  height: 42px;
-  border-radius: 6px;
-  object-fit: cover;
-  flex-shrink: 0;
+.playlist-track-row .track-row-art {
+  width: 48px !important;
+  height: 48px !important;
+  min-width: 48px !important;
+  max-width: 48px !important;
+  min-height: 48px !important;
+  max-height: 48px !important;
+  border-radius: 6px !important;
+  object-fit: cover !important;
+  flex-shrink: 0 !important;
+  background: #18181b;
+  display: block;
 }
 
-.playlist-track-row .track-info-col {
-  flex: 1;
-  min-width: 0;
+.playlist-track-row .track-row-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
 }
 
-.playlist-track-row .track-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.playlist-track-row .track-artist {
-  font-size: 12px;
-  color: #888;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.playlist-track-row .track-row-title-row {
   display: flex;
   align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.playlist-track-row .track-row-title-text {
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playlist-track-row.playing .track-row-title-text {
+  color: #1ed760;
+}
+
+.playlist-track-row .track-row-artist {
+  color: #a7a7a7;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playlist-track-row .track-row-album {
+  color: #a7a7a7;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.playlist-track-row .track-row-duration {
+  color: #a7a7a7;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.playlist-track-row .track-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 6px;
 }
 
-.playlist-track-row .track-dur {
-  font-size: 12px;
-  color: #888;
-  flex-shrink: 0;
+/* Action Icon Buttons - Modern Transparent Glass, Uniform Sizing */
+.track-action-icon-btn {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  outline: none !important;
+  color: #888 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+  flex-shrink: 0 !important;
+}
+
+.track-action-icon-btn:hover {
+  color: #fff !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  transform: scale(1.08);
+}
+
+.track-action-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.track-action-icon-btn.fav-track-btn.active {
+  color: #1ed760 !important;
+}
+
+.track-action-icon-btn.fav-track-btn.active svg {
+  fill: #1ed760 !important;
+  stroke: #1ed760 !important;
+}
+
+.track-action-icon-btn.fav-track-btn:hover svg {
+  stroke: #1ed760 !important;
+}
+
+.track-action-icon-btn.remove-track-btn:hover {
+  color: #ff4d4f !important;
+  background: rgba(255, 77, 79, 0.15) !important;
+}
+
+.track-action-icon-btn.more-options-btn:hover {
+  color: #fff !important;
+}
+
+/* Hero Action Buttons - Consistent Frosted Glass Circular Buttons */
+.playlist-hero-action-btn {
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  color: #d0d0d0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-appearance: none !important;
+}
+
+.playlist-hero-action-btn:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+  color: #fff !important;
+  transform: scale(1.08);
+}
+
+.playlist-hero-action-btn:active {
+  transform: scale(0.94);
+}
+
+.playlist-hero-action-btn.active {
+  color: #1ed760 !important;
+  border-color: rgba(30, 215, 96, 0.5) !important;
+  background: rgba(30, 215, 96, 0.15) !important;
+}
+
+.playlist-hero-action-btn.danger:hover {
+  background: rgba(255, 77, 79, 0.2) !important;
+  border-color: rgba(255, 77, 79, 0.5) !important;
+  color: #ff4d4f !important;
+}
+
+/* Responsive Overrides for Playlist Table */
+@media (max-width: 768px) {
+  .track-list-table-header {
+    grid-template-columns: 28px 42px 1fr 50px 76px;
+    gap: 8px;
+    padding: 6px 8px;
+  }
+  .track-list-table-header .col-hdr.album {
+    display: none !important;
+  }
+  .playlist-track-row {
+    grid-template-columns: 28px 42px 1fr 50px 76px !important;
+    gap: 8px !important;
+    padding: 6px 8px !important;
+  }
+  .playlist-track-row .track-row-art {
+    width: 42px !important;
+    height: 42px !important;
+    min-width: 42px !important;
+    max-width: 42px !important;
+  }
+  .playlist-track-row .track-row-album {
+    display: none !important;
+  }
+  .playlist-track-row .track-row-actions {
+    gap: 4px;
+  }
+  .track-action-icon-btn {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    max-width: 28px !important;
+  }
 }
 
 /* Remove from playlist button */
@@ -4389,6 +4582,30 @@ body {
 
 .pl-remove-btn:hover {
   color: #ff5252;
+}
+
+/* Back button in playlist detail */
+.back-link-btn#playlistDetailBackBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e0e0e0;
+  padding: 8px 16px;
+  border-radius: 500px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: 20px;
+  transition: all 0.2s ease;
+  backdrop-filter: blur(8px);
+}
+.back-link-btn#playlistDetailBackBtn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #fff;
+  transform: translateX(-2px);
 }
 
 /* Input error state */

@@ -1,13 +1,13 @@
 {
-  "versionCode": 42,
-  "versionName": "1.0.42",
+  "versionCode": 43,
+  "versionName": "1.0.43",
   "apkUrl": "https://musicfyapp.live/Musicfy.apk",
-  "mirrorUrl": "https://tmpfiles.org/dl/wVA8JFgj9R9Y/musicfy.apk",
+  "mirrorUrl": "https://tmpfiles.org/dl/wfAOJN6pVRj2/app-release.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.42 Available",
-  "message": "Musicfy v1.0.42: Spotify-Grade Playlist Creation, Sync, Instant Track Adding & Deep Linking.",
-  "releaseNotes": "• Spotify-Grade Playlist Creation: Seamless playlist creation and management across Web & Android.\n• Instant Add to Playlist: Add tracks directly with duplicate detection and automatic creation when starting fresh.\n• Robust Dual-Layer Sync: LocalStorage and cloud backend synchronisation guarantees playlists are never lost.\n• Native & Web Harmony: Unified contracts for title/name, owner permissions, and sharable deep links (musicfyapp.live/playlist/<id>).\n• Enhanced Offline Playback: Playlists respect offline caching and priority queue loading.",
-  "apkSize": 7842328,
-  "sha256": "9D8065F2EB12CD773C70023491C3549435E8E00E14ED3663448E13AE98949507",
-  "publishedAt": 1793460000000
+  "title": "Musicfy v1.0.43 Available",
+  "message": "Musicfy v1.0.43: Spotify-Grade Playlist UI, Crash Fix for Playlist Details, Cloud Sync & Cross-Platform Discovery.",
+  "releaseNotes": "• Critical Crash Fix: Fixed lateinit trackAdapter initialization crash when opening playlist details while music is playing.\n• Spotify-Grade Playlist Detail UI: Modern dark-glass table layout with uniform circular buttons, perfectly sized 48px covers, and clean track actions.\n• Cross-Platform Playlist Discovery: Added Trendy2026 and persistent cloud sync so PC and Android share playlists seamlessly.\n• Fast Zero-Lag Opening: Playlists pass complete models to details activity for instantaneous 0ms display.\n• Deep Linking Fix: Universal playlist links (https://musicfyapp.live/playlist/<id>) open correctly across Android and Web.",
+  "apkSize": 7844236,
+  "sha256": "1BF371A1936C2FBEB8C43A43E56B27445281F55AB75F2071182E0C004176F084",
+  "publishedAt": 1793462400000
 }

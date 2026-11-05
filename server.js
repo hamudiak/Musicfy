@@ -2022,7 +2022,11 @@ app.get('/api/playlists', (req, res) => {
 // 2. GET /api/playlists/:id - Get specific playlist (works for direct share links)
 app.get('/api/playlists/:id', (req, res) => {
   const { id } = req.params;
-  const pl = playlistsCache.get(id);
+  let pl = playlistsCache.get(id);
+  if (!pl) {
+    loadPlaylistsFromDisk();
+    pl = playlistsCache.get(id);
+  }
   if (!pl) {
     return res.status(404).json({ success: false, error: 'Playlist not found' });
   }
@@ -2128,14 +2132,43 @@ app.put('/api/playlists/:id', (req, res) => {
 // 5. POST /api/playlists/:id/tracks - Add a track to playlist
 app.post('/api/playlists/:id/tracks', (req, res) => {
   const { id } = req.params;
-  const { track } = req.body || {};
+  const { track, playlistFallback, playlist } = req.body || {};
   const creatorId = req.body?.creatorId || req.body?.requesterId;
 
   if (!track || !track.id) {
     return res.status(400).json({ success: false, error: 'Valid track is required' });
   }
 
-  const pl = playlistsCache.get(id);
+  let pl = playlistsCache.get(id);
+
+  // Auto-restore playlist if created on another lambda instance or present in fallback
+  const fallback = playlistFallback || playlist;
+  if (!pl && fallback) {
+    const title = fallback.title || fallback.name || 'My Playlist';
+    const defaultArt = fallback.artworkUrl || fallback.artwork || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80';
+    pl = {
+      ...fallback,
+      id,
+      title,
+      name: title,
+      creatorId: fallback.creatorId || creatorId || 'user_anon',
+      creatorName: fallback.creatorName || 'You',
+      artworkUrl: defaultArt,
+      artwork: defaultArt,
+      tracks: Array.isArray(fallback.tracks) ? fallback.tracks : [],
+      createdAt: fallback.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    playlistsCache.set(id, pl);
+    savePlaylistsToDisk();
+  }
+
+  // Second fallback: reload from disk in case another process wrote it
+  if (!pl) {
+    loadPlaylistsFromDisk();
+    pl = playlistsCache.get(id);
+  }
+
   if (!pl) {
     return res.status(404).json({ success: false, error: 'Playlist not found' });
   }
@@ -2237,25 +2270,57 @@ app.delete('/api/playlists/:id', (req, res) => {
 // 8. POST /api/playlists/sync - Sync local device playlists with server
 app.post('/api/playlists/sync', (req, res) => {
   const { creatorId, playlists } = req.body || {};
-  if (!creatorId || !Array.isArray(playlists)) {
-    return res.json({ success: true, synced: 0 });
-  }
-
   let syncedCount = 0;
-  for (const p of playlists) {
-    if (p && p.id && !playlistsCache.has(p.id)) {
-      const title = p.title || p.name || 'My Playlist';
-      const defaultArt = p.artworkUrl || p.artwork || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80';
-      playlistsCache.set(p.id, {
-        ...p,
-        title,
-        name: title,
-        creatorId,
-        artworkUrl: defaultArt,
-        artwork: defaultArt,
-        tracks: Array.isArray(p.tracks) ? p.tracks : []
-      });
-      syncedCount++;
+
+  if (Array.isArray(playlists)) {
+    for (const p of playlists) {
+      if (p && p.id) {
+        const title = p.title || p.name || 'My Playlist';
+        const defaultArt = p.artworkUrl || p.artwork || (p.tracks?.[0]?.artwork) || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80';
+        const existing = playlistsCache.get(p.id);
+
+        if (!existing) {
+          playlistsCache.set(p.id, {
+            ...p,
+            id: p.id,
+            title,
+            name: title,
+            isPublic: p.isPublic !== false,
+            creatorId: p.creatorId || creatorId || 'user_anon',
+            creatorName: p.creatorName || 'You',
+            artworkUrl: defaultArt,
+            artwork: defaultArt,
+            tracks: Array.isArray(p.tracks) ? p.tracks : [],
+            createdAt: p.createdAt || Date.now(),
+            updatedAt: p.updatedAt || Date.now()
+          });
+          syncedCount++;
+        } else {
+          // If already exists, update tracks and metadata if incoming has more tracks or is newer
+          const incomingTracks = Array.isArray(p.tracks) ? p.tracks : [];
+          const existingTracks = Array.isArray(existing.tracks) ? existing.tracks : [];
+          const incomingUpdated = p.updatedAt || 0;
+          const existingUpdated = existing.updatedAt || 0;
+
+          if (incomingTracks.length >= existingTracks.length || incomingUpdated > existingUpdated) {
+            existing.title = title;
+            existing.name = title;
+            if (p.description !== undefined) existing.description = p.description;
+            if (p.isPublic !== undefined) existing.isPublic = !!p.isPublic;
+            if (incomingTracks.length > 0) {
+              existing.tracks = incomingTracks;
+              const art = incomingTracks[0]?.artworkUrl || incomingTracks[0]?.artwork;
+              if (art) {
+                existing.artworkUrl = art;
+                existing.artwork = art;
+              }
+            }
+            existing.updatedAt = Math.max(incomingUpdated, Date.now());
+            playlistsCache.set(p.id, existing);
+            syncedCount++;
+          }
+        }
+      }
     }
   }
 
@@ -2263,7 +2328,14 @@ app.post('/api/playlists/sync', (req, res) => {
     savePlaylistsToDisk();
   }
 
-  return res.json({ success: true, synced: syncedCount });
+  const allList = Array.from(playlistsCache.values()).filter(p => {
+    if (!p) return false;
+    if (p.isPublic !== false) return true;
+    if (creatorId && (p.creatorId === creatorId || p.creatorId === 'user_current_owner')) return true;
+    return false;
+  });
+
+  return res.json({ success: true, synced: syncedCount, playlists: allList });
 });
 
 // 5. Lyrics API proxy (LRCLIB)
