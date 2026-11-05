@@ -87,8 +87,9 @@ app.use((req, res, next) => {
 
 // Serve static frontend files
 app.use(express.static(path.join(BASE_DIR, 'public')));
+app.use(express.json());
 
-app.get('/', (req, res) => {
+app.get(['/', '/playlist/:id', '/playlists/:id'], (req, res) => {
   res.sendFile(path.join(BASE_DIR, 'public', 'index.html'));
 });
 
@@ -535,6 +536,34 @@ app.get('/api/search', async (req, res) => {
 
   try {
     const clientId = await getSoundCloudClientId().catch(() => null);
+
+    // ==========================================
+    // BRANCH 0: Search Playlists
+    // ==========================================
+    if (library === 'playlists' || type === 'playlist') {
+      const qLower = query.toLowerCase();
+      const matched = Array.from(playlistsCache.values()).filter(p => {
+        if (p.isPublic === false) return false;
+        return (p.title || '').toLowerCase().includes(qLower) ||
+          (p.creatorName || '').toLowerCase().includes(qLower) ||
+          (p.description || '').toLowerCase().includes(qLower) ||
+          (p.tracks || []).some(t => (t.title || '').toLowerCase().includes(qLower) || (t.artist || '').toLowerCase().includes(qLower));
+      });
+      const playlistResults = matched.map(p => ({
+        id: p.id,
+        title: p.title,
+        artist: p.creatorName || 'Musicfy Playlist',
+        album: `${(p.tracks || []).length} tracks`,
+        artwork: p.artworkUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop',
+        duration: (p.tracks || []).reduce((sum, t) => sum + (t.durationMs || 0), 0),
+        source: 'Playlist',
+        isPlaylist: true,
+        trackCount: (p.tracks || []).length,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt
+      }));
+      return res.json({ results: playlistResults, total: playlistResults.length, type: 'playlist' });
+    }
 
     // ==========================================
     // BRANCH 1: Search Authors / Artists
@@ -1878,7 +1907,269 @@ app.get('/api/artist', async (req, res) => {
   }
 });
 
-// 4. Lyrics API proxy (LRCLIB)
+// ==========================================
+// 4. Persistent Playlists Management API
+// ==========================================
+const PLAYLISTS_FILE = process.env.VERCEL
+  ? path.join('/tmp', 'playlists.json')
+  : path.join(BASE_DIR, 'playlists.json');
+
+const playlistsCache = new Map();
+
+function loadPlaylistsFromDisk() {
+  playlistsCache.clear();
+  const candidates = [
+    PLAYLISTS_FILE,
+    path.join(BASE_DIR, 'playlists.json'),
+    path.join(__dirname, 'playlists.json')
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      try {
+        const raw = fs.readFileSync(p, 'utf8');
+        const list = JSON.parse(raw);
+        if (Array.isArray(list) && list.length > 0) {
+          for (const item of list) {
+            if (item && item.id) {
+              playlistsCache.set(item.id, item);
+            }
+          }
+          console.log(`[Playlists] Loaded ${playlistsCache.size} playlists from ${p}`);
+          return;
+        }
+      } catch (e) {
+        console.warn(`[Playlists] Failed to read ${p}:`, e.message);
+      }
+    }
+  }
+}
+
+loadPlaylistsFromDisk();
+
+function savePlaylistsToDisk() {
+  try {
+    const list = Array.from(playlistsCache.values());
+    fs.writeFileSync(PLAYLISTS_FILE, JSON.stringify(list, null, 2), 'utf8');
+    if (!process.env.VERCEL && PLAYLISTS_FILE !== path.join(BASE_DIR, 'playlists.json')) {
+      try {
+        fs.writeFileSync(path.join(BASE_DIR, 'playlists.json'), JSON.stringify(list, null, 2), 'utf8');
+      } catch (_) {}
+    }
+  } catch (e) {
+    console.warn('[Playlists] Could not save playlists to disk:', e.message);
+  }
+}
+
+// 1. GET /api/playlists - List & Search Playlists (with sorting: latest or modified)
+app.get('/api/playlists', (req, res) => {
+  const { sort = 'latest', q = '', creatorId = '', limit = 50 } = req.query;
+  const queryLower = (q || '').trim().toLowerCase();
+  const maxLimit = Math.min(parseInt(limit, 10) || 50, 100);
+
+  let list = Array.from(playlistsCache.values());
+
+  // Filter visibility:
+  // If creatorId provided: return this creator's playlists (public + private)
+  // If no creatorId provided: return only public playlists
+  if (creatorId) {
+    list = list.filter(p => p.creatorId === creatorId || (p.isPublic !== false && !queryLower));
+  } else {
+    list = list.filter(p => p.isPublic !== false);
+  }
+
+  // Filter by search query if provided
+  if (queryLower) {
+    list = list.filter(p => {
+      const matchTitle = (p.title || '').toLowerCase().includes(queryLower);
+      const matchCreator = (p.creatorName || '').toLowerCase().includes(queryLower);
+      const matchDesc = (p.description || '').toLowerCase().includes(queryLower);
+      const matchTrack = (p.tracks || []).some(t =>
+        (t.title || '').toLowerCase().includes(queryLower) ||
+        (t.artist || '').toLowerCase().includes(queryLower)
+      );
+      return matchTitle || matchCreator || matchDesc || matchTrack;
+    });
+  }
+
+  // Sort
+  if (sort === 'modified') {
+    list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+  } else {
+    // 'latest' by default: creation date descending
+    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+
+  return res.json({
+    success: true,
+    total: list.length,
+    playlists: list.slice(0, maxLimit)
+  });
+});
+
+// 2. GET /api/playlists/:id - Get specific playlist (works for direct share links)
+app.get('/api/playlists/:id', (req, res) => {
+  const { id } = req.params;
+  const pl = playlistsCache.get(id);
+  if (!pl) {
+    return res.status(404).json({ success: false, error: 'Playlist not found' });
+  }
+  return res.json({ success: true, playlist: pl });
+});
+
+// 3. POST /api/playlists - Create new playlist
+app.post('/api/playlists', (req, res) => {
+  const { title, description = '', isPublic = true, creatorId, creatorName = 'Musicfy User', tracks = [] } = req.body || {};
+  if (!title || !title.trim()) {
+    return res.status(400).json({ success: false, error: 'Playlist title is required' });
+  }
+  if (!creatorId) {
+    return res.status(400).json({ success: false, error: 'creatorId is required' });
+  }
+
+  const id = `pl_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+  const now = Date.now();
+  const trackList = Array.isArray(tracks) ? tracks : [];
+  const artworkUrl = trackList.length > 0 && trackList[0].artworkUrl ? trackList[0].artworkUrl : null;
+
+  const newPlaylist = {
+    id,
+    title: title.trim(),
+    description: (description || '').trim(),
+    isPublic: isPublic !== false,
+    creatorId: creatorId.trim(),
+    creatorName: (creatorName || 'Musicfy User').trim(),
+    artworkUrl: artworkUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80',
+    tracks: trackList,
+    createdAt: now,
+    updatedAt: now
+  };
+
+  playlistsCache.set(id, newPlaylist);
+  savePlaylistsToDisk();
+
+  return res.status(201).json({ success: true, playlist: newPlaylist });
+});
+
+// 4. PUT /api/playlists/:id - Update playlist details (rename, description, toggle public/private)
+app.put('/api/playlists/:id', (req, res) => {
+  const { id } = req.params;
+  const { title, description, isPublic, creatorId, tracks } = req.body || {};
+
+  const pl = playlistsCache.get(id);
+  if (!pl) {
+    return res.status(404).json({ success: false, error: 'Playlist not found' });
+  }
+
+  // Permission Guard: Only the creator can modify their playlist
+  if (creatorId && pl.creatorId !== creatorId) {
+    return res.status(403).json({ success: false, error: 'Permission denied: You can only edit your own playlists' });
+  }
+
+  if (title !== undefined && title.trim()) pl.title = title.trim();
+  if (description !== undefined) pl.description = description.trim();
+  if (isPublic !== undefined) pl.isPublic = !!isPublic;
+  if (Array.isArray(tracks)) {
+    pl.tracks = tracks;
+    if (tracks.length > 0 && tracks[0].artworkUrl) {
+      pl.artworkUrl = tracks[0].artworkUrl;
+    }
+  }
+  pl.updatedAt = Date.now();
+
+  playlistsCache.set(id, pl);
+  savePlaylistsToDisk();
+
+  return res.json({ success: true, playlist: pl });
+});
+
+// 5. POST /api/playlists/:id/tracks - Add a track to playlist
+app.post('/api/playlists/:id/tracks', (req, res) => {
+  const { id } = req.params;
+  const { track, creatorId } = req.body || {};
+
+  if (!track || !track.id) {
+    return res.status(400).json({ success: false, error: 'Valid track is required' });
+  }
+
+  const pl = playlistsCache.get(id);
+  if (!pl) {
+    return res.status(404).json({ success: false, error: 'Playlist not found' });
+  }
+
+  // Permission Guard
+  if (creatorId && pl.creatorId !== creatorId) {
+    return res.status(403).json({ success: false, error: 'Permission denied: You can only modify your own playlists' });
+  }
+
+  if (!pl.tracks) pl.tracks = [];
+
+  const exists = pl.tracks.some(t => t.id === track.id);
+  if (!exists) {
+    pl.tracks.push(track);
+    if ((!pl.artworkUrl || pl.artworkUrl.includes('unsplash')) && track.artworkUrl) {
+      pl.artworkUrl = track.artworkUrl;
+    }
+    pl.updatedAt = Date.now();
+    playlistsCache.set(id, pl);
+    savePlaylistsToDisk();
+  }
+
+  return res.json({ success: true, playlist: pl, added: !exists });
+});
+
+// 6. DELETE /api/playlists/:id/tracks/:trackId - Remove track from playlist
+app.delete('/api/playlists/:id/tracks/:trackId', (req, res) => {
+  const { id, trackId } = req.params;
+  const creatorId = req.query.creatorId || req.body?.creatorId;
+
+  const pl = playlistsCache.get(id);
+  if (!pl) {
+    return res.status(404).json({ success: false, error: 'Playlist not found' });
+  }
+
+  // Permission Guard
+  if (creatorId && pl.creatorId !== creatorId) {
+    return res.status(403).json({ success: false, error: 'Permission denied: You can only modify your own playlists' });
+  }
+
+  if (!pl.tracks) pl.tracks = [];
+  const initialLen = pl.tracks.length;
+  pl.tracks = pl.tracks.filter(t => t.id !== trackId);
+
+  if (pl.tracks.length !== initialLen) {
+    if (pl.tracks.length > 0 && pl.tracks[0].artworkUrl) {
+      pl.artworkUrl = pl.tracks[0].artworkUrl;
+    }
+    pl.updatedAt = Date.now();
+    playlistsCache.set(id, pl);
+    savePlaylistsToDisk();
+  }
+
+  return res.json({ success: true, playlist: pl });
+});
+
+// 7. DELETE /api/playlists/:id - Delete playlist
+app.delete('/api/playlists/:id', (req, res) => {
+  const { id } = req.params;
+  const creatorId = req.query.creatorId || req.body?.creatorId;
+
+  const pl = playlistsCache.get(id);
+  if (!pl) {
+    return res.status(404).json({ success: false, error: 'Playlist not found' });
+  }
+
+  // Permission Guard: cannot delete if not the creator
+  if (creatorId && pl.creatorId !== creatorId) {
+    return res.status(403).json({ success: false, error: 'Permission denied: You can only delete your own playlists' });
+  }
+
+  playlistsCache.delete(id);
+  savePlaylistsToDisk();
+
+  return res.json({ success: true, message: 'Playlist deleted successfully' });
+});
+
+// 5. Lyrics API proxy (LRCLIB)
 app.get('/api/lyrics', async (req, res) => {
   const { title, artist, duration } = req.query;
   if (!title || !artist) {

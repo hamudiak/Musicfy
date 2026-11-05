@@ -2,6 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
+      "source": "/playlist/(.*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/playlists/(.*)",
+      "destination": "/index.html"
+    },
+    {
       "source": "/Musicfy.apk",
       "destination": "/musicfy.apk"
     },

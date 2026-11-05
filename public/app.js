@@ -33,6 +33,13 @@ const state = {
   playbackFailures: 0,
   playAllOffline: false,
   contextMenuTrack: null,
+  playlists: [],
+  myPlaylists: [],
+  currentPlaylist: null,
+  playlistFilterTab: 'all', // 'all' or 'my'
+  playlistSort: 'latest',   // 'latest' or 'modified'
+  playlistSearchQuery: '',
+  pendingAddToPlaylistTrack: null,
   searchFilters: {
     library: 'all', // 'all', 'tidal', 'soundcloud', 'audius'
     type: 'track',   // 'track', 'author', 'podcast'
@@ -348,6 +355,8 @@ function init() {
   navHistory.updateButtons();
   checkWelcomeModalOnLaunch();
   setupAndroidDownloadButton();
+  setupPlaylistsEventListeners();
+  checkPlaylistDeepLink();
 }
 
 // --- Navigation Stack & History Manager ---
@@ -686,7 +695,7 @@ function switchView(view, pushHistory = true) {
   } else if (pushHistory !== false) {
     navHistory.push(view);
   }
-  if (view !== 'trackDetail' && view !== 'artistDetail') {
+  if (view !== 'trackDetail' && view !== 'artistDetail' && view !== 'playlistDetail') {
     state.previousView = view;
   }
   state.currentView = view;
@@ -700,7 +709,9 @@ function switchView(view, pushHistory = true) {
   if (targetView) targetView.classList.add('active');
 
   // Trigger view updates
-  if (view === 'favorites') {
+  if (view === 'playlists') {
+    renderPlaylistsView();
+  } else if (view === 'favorites') {
     renderFavoritesView();
   } else if (view === 'recent') {
     renderRecentView();
@@ -3388,6 +3399,16 @@ function esc(str) {
 
 // --- Track Action Context Menu (3-Dots) ---
 function setupContextMenu() {
+    const contextAddToPlaylist = $('contextAddToPlaylist');
+  if (contextAddToPlaylist) {
+    contextAddToPlaylist.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const track = state.contextMenuTrack;
+      closeContextMenu();
+      if (track) openAddToPlaylistDialog(track);
+    });
+  }
+
   if (dom.contextFavAction) {
     dom.contextFavAction.addEventListener('click', (e) => {
       e.stopPropagation();

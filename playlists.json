@@ -1,0 +1,151 @@
+[
+  {
+    "id": "pl_global_top_masters",
+    "title": "Global Studio Masters",
+    "description": "High-fidelity studio recordings and chart-topping hits across Spotify, Apple Music & TIDAL.",
+    "isPublic": true,
+    "creatorId": "system_official",
+    "creatorName": "Musicfy Curators",
+    "artworkUrl": "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80",
+    "tracks": [
+      {
+        "id": "spotify_5D15o4U8528E7k4gV8h7tS",
+        "title": "Dusk Till Dawn",
+        "artist": "Zayn ft. Sia",
+        "album": "Dusk Till Dawn",
+        "artworkUrl": "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80",
+        "streamUrl": "/api/spotify-stream?title=Dusk%20Till%20Dawn&artist=Zayn&duration=239000",
+        "durationMs": 239000,
+        "genre": "Pop",
+        "source": "Spotify"
+      },
+      {
+        "id": "spotify_0VjIjW4GlUZAMYd2vXMi3b",
+        "title": "Blinding Lights",
+        "artist": "The Weeknd",
+        "album": "After Hours",
+        "artworkUrl": "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/spotify-stream?title=Blinding%20Lights&artist=The%20Weeknd&duration=200000",
+        "durationMs": 200000,
+        "genre": "Synthpop",
+        "source": "Spotify"
+      },
+      {
+        "id": "apple_642497672",
+        "title": "Animals",
+        "artist": "Martin Garrix",
+        "album": "Animals - Single",
+        "artworkUrl": "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/apple-stream?id=642497672&title=Animals&artist=Martin%20Garrix&duration=304000",
+        "durationMs": 304000,
+        "genre": "Dance",
+        "source": "Apple Music"
+      },
+      {
+        "id": "td_136195846",
+        "title": "Levitating",
+        "artist": "Dua Lipa",
+        "album": "Future Nostalgia",
+        "artworkUrl": "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/tidal-stream?title=Levitating&artist=Dua%20Lipa&duration=203000",
+        "durationMs": 203000,
+        "genre": "Pop",
+        "source": "TIDAL"
+      }
+    ],
+    "createdAt": 1793448000000,
+    "updatedAt": 1793448000000
+  },
+  {
+    "id": "pl_chill_ambient_lounge",
+    "title": "Deep Focus & Chillout",
+    "description": "Smooth ambient beats and relaxed instrumental flows for studying and unwind sessions.",
+    "isPublic": true,
+    "creatorId": "system_official",
+    "creatorName": "Musicfy Curators",
+    "artworkUrl": "https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=600&auto=format&fit=crop",
+    "tracks": [
+      {
+        "id": "dz_3135556",
+        "title": "Sunset Lover",
+        "artist": "Petit Biscuit",
+        "album": "Presence",
+        "artworkUrl": "https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/deezer-stream?title=Sunset%20Lover&artist=Petit%20Biscuit&duration=237000",
+        "durationMs": 237000,
+        "genre": "Electronic",
+        "source": "Deezer"
+      },
+      {
+        "id": "spotify_7tFkEf8322g4r2oO",
+        "title": "Weightless",
+        "artist": "Marconi Union",
+        "album": "Weightless (Ambient Transmissions Vol. 2)",
+        "artworkUrl": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/spotify-stream?title=Weightless&artist=Marconi%20Union&duration=485000",
+        "durationMs": 485000,
+        "genre": "Ambient",
+        "source": "Spotify"
+      },
+      {
+        "id": "sc_intro_xx",
+        "title": "Intro",
+        "artist": "The xx",
+        "album": "xx",
+        "artworkUrl": "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/spotify-stream?title=Intro&artist=The%20xx&duration=128000",
+        "durationMs": 128000,
+        "genre": "Indie",
+        "source": "SoundCloud"
+      }
+    ],
+    "createdAt": 1793448100000,
+    "updatedAt": 1793448100000
+  },
+  {
+    "id": "pl_edm_workout_energy",
+    "title": "High Octane Workout EDM",
+    "description": "Explosive basslines, festival anthems and driving rhythms to boost your workout.",
+    "isPublic": true,
+    "creatorId": "system_official",
+    "creatorName": "Musicfy Curators",
+    "artworkUrl": "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop",
+    "tracks": [
+      {
+        "id": "spotify_levels_avicii",
+        "title": "Levels",
+        "artist": "Avicii",
+        "album": "Levels",
+        "artworkUrl": "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/spotify-stream?title=Levels&artist=Avicii&duration=200000",
+        "durationMs": 200000,
+        "genre": "Progressive House",
+        "source": "Spotify"
+      },
+      {
+        "id": "apple_titanium_guetta",
+        "title": "Titanium",
+        "artist": "David Guetta & Sia",
+        "album": "Nothing but the Beat",
+        "artworkUrl": "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/apple-stream?title=Titanium&artist=David%20Guetta&duration=245000",
+        "durationMs": 245000,
+        "genre": "Dance",
+        "source": "Apple Music"
+      },
+      {
+        "id": "td_one_more_time",
+        "title": "One More Time",
+        "artist": "Daft Punk",
+        "album": "Discovery",
+        "artworkUrl": "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop",
+        "streamUrl": "/api/tidal-stream?title=One%20More%20Time&artist=Daft%20Punk&duration=320000",
+        "durationMs": 320000,
+        "genre": "House",
+        "source": "TIDAL"
+      }
+    ],
+    "createdAt": 1793448200000,
+    "updatedAt": 1793448200000
+  }
+]

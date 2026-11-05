@@ -40,6 +40,10 @@
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
           <span>Search</span>
         </button>
+        <button class="nav-btn" data-view="playlists">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle><line x1="3" y1="6" x2="6" y2="6"></line><line x1="3" y1="10" x2="9" y2="10"></line><line x1="3" y1="14" x2="6" y2="14"></line></svg>
+          <span>Playlists</span>
+        </button>
         <button class="nav-btn" data-view="library">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z"/></svg>
           <span>Your Queue</span>
@@ -367,6 +371,7 @@
               <button class="artist-filter-btn" data-search-lib="deezer">Deezer</button>
               <button class="artist-filter-btn" data-search-lib="soundcloud">SoundCloud</button>
               <button class="artist-filter-btn" data-search-lib="audius">Audius</button>
+              <button class="artist-filter-btn" data-search-lib="playlists">Playlists</button>
             </div>
             <div class="track-list" id="searchResultsList"></div>
             <div id="loadMoreContainer" class="load-more-container" style="display:none">
@@ -386,6 +391,109 @@
             <div class="empty-state">
               <p>Your queue is empty</p>
               <small>Search and play some music to get started</small>
+            </div>
+          </div>
+        </section>
+
+        <!-- Playlists Tab View -->
+        <section class="view" id="playlistsView">
+          <div class="playlists-header-bar">
+            <div>
+              <h1 class="playlists-title">Playlists</h1>
+              <p class="subtitle" id="playlistsSubtitle">Discover community playlists or curate your own sound collections</p>
+            </div>
+            <button class="create-playlist-btn" id="btnCreatePlaylist">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <span>Create Playlist</span>
+            </button>
+          </div>
+
+          <!-- Controls: Filters, Sort, Search -->
+          <div class="playlists-controls-row">
+            <div class="playlist-tabs">
+              <button class="playlist-tab-btn active" data-pl-tab="all">All Public</button>
+              <button class="playlist-tab-btn" data-pl-tab="my">My Playlists</button>
+            </div>
+            <div class="playlist-controls-right">
+              <div class="playlist-search-box">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 14z"/></svg>
+                <input type="text" id="playlistSearchInput" placeholder="Filter playlists..." autocomplete="off">
+              </div>
+              <div class="playlist-sort-dropdown">
+                <select id="playlistSortSelect" class="playlist-select">
+                  <option value="latest">Latest (Default)</option>
+                  <option value="modified">Recently Modified</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Grid of Playlists -->
+          <div class="playlists-grid" id="playlistsGrid">
+            <div class="loading-spinner">Loading playlists...</div>
+          </div>
+        </section>
+
+        <!-- Playlist Detail Page (Modeled after Author / Artist page) -->
+        <section class="view" id="playlistDetailView">
+          <button class="back-link-btn" id="playlistDetailBackBtn">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M11 1L4 8l7 7"/></svg>
+            <span>Back</span>
+          </button>
+          <div class="playlist-hero">
+            <div class="playlist-cover-wrapper">
+              <img id="playlistHeroImg" class="playlist-hero-img" src="" alt="Playlist Cover">
+            </div>
+            <div class="playlist-hero-meta">
+              <div class="playlist-badge-row">
+                <span class="detail-tag" id="playlistHeroBadge">PUBLIC PLAYLIST</span>
+              </div>
+              <h1 id="playlistHeroTitle" class="playlist-hero-title">—</h1>
+              <p id="playlistHeroDesc" class="playlist-hero-desc"></p>
+              <p id="playlistHeroSubtitle" class="playlist-hero-subtitle">Created by — • 0 tracks</p>
+              <div class="playlist-hero-actions">
+                <button class="playlist-play-btn" id="btnPlayAllPlaylist">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  <span>Play All</span>
+                </button>
+
+                <!-- Offline Play / Download All Toggle -->
+                <div class="playlist-offline-container">
+                  <label class="offline-toggle-label" for="playlistOfflineAllCheckbox" title="Save this playlist for offline playback">
+                    <input type="checkbox" id="playlistOfflineAllCheckbox" class="offline-toggle-input">
+                    <span class="offline-toggle-track">
+                      <span class="offline-toggle-thumb"></span>
+                    </span>
+                    <span class="offline-toggle-title">Save Offline</span>
+                  </label>
+                  <div class="offline-status-badge" id="playlistOfflineStatusBadge" style="display:none">
+                    <span id="playlistOfflineStatusText" class="offline-status-text">Downloading...</span>
+                  </div>
+                </div>
+
+                <button class="playlist-action-btn" id="btnSharePlaylist" title="Share Playlist link">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                  <span>Share</span>
+                </button>
+
+                <button class="playlist-action-btn danger" id="btnDeletePlaylist" style="display:none;" title="Delete this playlist">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                  <span>Delete</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="playlist-tracks-section">
+            <div class="artist-section-header">
+              <h2 class="section-title">Playlist Tracks</h2>
+              <span class="artist-tracks-count" id="playlistTracksCount">0 songs</span>
+            </div>
+            <div class="track-list" id="playlistTracksList">
+              <div class="empty-state">
+                <p>No tracks in this playlist yet</p>
+                <small>Add songs from the 3-dots menu on any song</small>
+              </div>
             </div>
           </div>
         </section>
@@ -696,6 +804,10 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
       <span>Search</span>
     </button>
+    <button class="mobile-nav-btn" data-view="playlists">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle><line x1="3" y1="6" x2="6" y2="6"></line><line x1="3" y1="10" x2="9" y2="10"></line><line x1="3" y1="14" x2="6" y2="14"></line></svg>
+      <span>Playlists</span>
+    </button>
     <button class="mobile-nav-btn" data-view="library">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z"/></svg>
       <span>Queue</span>
@@ -709,6 +821,63 @@
       <span>Recent</span>
     </button>
   </nav>
+
+  <!-- Create Playlist Modal Dialog -->
+  <div class="modal-overlay" id="createPlaylistModal" style="display:none">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Create New Playlist</h3>
+        <button class="modal-close-btn" id="closeCreatePlaylistModal">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <label for="newPlaylistTitle" class="form-label">Playlist Name</label>
+        <input type="text" id="newPlaylistTitle" class="form-input" placeholder="e.g. My Favorite Beats" maxlength="60" autocomplete="off">
+        
+        <label for="newPlaylistDesc" class="form-label" style="margin-top:12px;">Description (Optional)</label>
+        <textarea id="newPlaylistDesc" class="form-input form-textarea" placeholder="Describe the vibe or mood..." rows="2" maxlength="150"></textarea>
+
+        <div class="form-toggle-row">
+          <div>
+            <span class="toggle-title">Public Playlist</span>
+            <p class="toggle-desc" id="publicToggleDesc">Anyone can discover and listen to this playlist from the Playlists tab</p>
+          </div>
+          <label class="offline-toggle-label" for="newPlaylistPublicCheckbox">
+            <input type="checkbox" id="newPlaylistPublicCheckbox" class="offline-toggle-input" checked>
+            <span class="offline-toggle-track">
+              <span class="offline-toggle-thumb"></span>
+            </span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="modal-btn secondary" id="cancelCreatePlaylistBtn">Cancel</button>
+        <button class="modal-btn primary" id="confirmCreatePlaylistBtn">Create Playlist</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add to Playlist Selection Modal -->
+  <div class="modal-overlay" id="addToPlaylistModal" style="display:none">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Add to Playlist</h3>
+        <button class="modal-close-btn" id="closeAddToPlaylistModal">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <button class="create-playlist-btn full-width" id="btnAddNewPlaylistFromPicker">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <span>+ New Playlist</span>
+        </button>
+        <div class="playlist-picker-list" id="playlistPickerList">
+          <!-- Populated dynamically with user playlists -->
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Welcome / Smart Instructions Modal Dialog -->
   <div class="welcome-modal-overlay" id="welcomeModalOverlay" style="display:none">
@@ -791,6 +960,10 @@
 
   <!-- Floating Action Context Menu (3-dots) -->
   <div class="action-context-menu" id="actionContextMenu" style="display:none">
+    <button class="context-menu-item" id="contextAddToPlaylist">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle><line x1="3" y1="6" x2="6" y2="6"></line><line x1="3" y1="10" x2="9" y2="10"></line></svg>
+      <span>Add to Playlist</span>
+    </button>
     <button class="context-menu-item" id="contextFavAction">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
       <span id="contextFavText">Remove from Favorites</span>
