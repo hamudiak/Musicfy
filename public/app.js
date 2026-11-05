@@ -355,8 +355,12 @@ function init() {
   navHistory.updateButtons();
   checkWelcomeModalOnLaunch();
   setupAndroidDownloadButton();
-  setupPlaylistsEventListeners();
-  checkPlaylistDeepLink();
+  if (typeof setupPlaylistsEventListeners === 'function') {
+    setupPlaylistsEventListeners();
+  }
+  if (typeof checkPlaylistDeepLink === 'function') {
+    checkPlaylistDeepLink();
+  }
 }
 
 // --- Navigation Stack & History Manager ---
@@ -710,7 +714,7 @@ function switchView(view, pushHistory = true) {
 
   // Trigger view updates
   if (view === 'playlists') {
-    renderPlaylistsView();
+    if (typeof renderPlaylistsView === 'function') renderPlaylistsView();
   } else if (view === 'favorites') {
     renderFavoritesView();
   } else if (view === 'recent') {
@@ -3405,7 +3409,13 @@ function setupContextMenu() {
       e.stopPropagation();
       const track = state.contextMenuTrack;
       closeContextMenu();
-      if (track) openAddToPlaylistDialog(track);
+      if (track) {
+        if (typeof openAddToPlaylistDialog === 'function') {
+          openAddToPlaylistDialog(track);
+        } else if (window.openAddToPlaylistDialog) {
+          window.openAddToPlaylistDialog(track);
+        }
+      }
     });
   }
 

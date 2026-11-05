@@ -1962,18 +1962,31 @@ function savePlaylistsToDisk() {
 
 // 1. GET /api/playlists - List & Search Playlists (with sorting: latest or modified)
 app.get('/api/playlists', (req, res) => {
-  const { sort = 'latest', q = '', creatorId = '', limit = 50 } = req.query;
+  const { sort = 'latest', q = '', creatorId = '', mine = '', limit = 50 } = req.query;
   const queryLower = (q || '').trim().toLowerCase();
   const maxLimit = Math.min(parseInt(limit, 10) || 50, 100);
 
-  let list = Array.from(playlistsCache.values());
+  let list = Array.from(playlistsCache.values()).map(p => {
+    const title = p.title || p.name || 'Untitled Playlist';
+    const artwork = p.artworkUrl || p.artwork || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80';
+    return {
+      ...p,
+      title,
+      name: title,
+      artworkUrl: artwork,
+      artwork,
+      tracks: Array.isArray(p.tracks) ? p.tracks : []
+    };
+  });
 
   // Filter visibility:
-  // If creatorId provided: return this creator's playlists (public + private)
-  // If no creatorId provided: return only public playlists
-  if (creatorId) {
-    list = list.filter(p => p.creatorId === creatorId || (p.isPublic !== false && !queryLower));
+  // If requesting user's own playlists (mine=true or creatorId provided without all=true)
+  if ((mine === 'true' || req.query.onlyMine === 'true') && creatorId) {
+    list = list.filter(p => p.creatorId === creatorId);
+  } else if (creatorId && !queryLower && req.query.all !== 'true') {
+    list = list.filter(p => p.creatorId === creatorId);
   } else {
+    // Return all public playlists
     list = list.filter(p => p.isPublic !== false);
   }
 
@@ -2013,32 +2026,54 @@ app.get('/api/playlists/:id', (req, res) => {
   if (!pl) {
     return res.status(404).json({ success: false, error: 'Playlist not found' });
   }
-  return res.json({ success: true, playlist: pl });
+  const title = pl.title || pl.name || 'Untitled Playlist';
+  const artwork = pl.artworkUrl || pl.artwork || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80';
+  const normalized = {
+    ...pl,
+    title,
+    name: title,
+    artworkUrl: artwork,
+    artwork,
+    tracks: Array.isArray(pl.tracks) ? pl.tracks : []
+  };
+  return res.json({ success: true, playlist: normalized, ...normalized });
 });
 
 // 3. POST /api/playlists - Create new playlist
 app.post('/api/playlists', (req, res) => {
-  const { title, description = '', isPublic = true, creatorId, creatorName = 'Musicfy User', tracks = [] } = req.body || {};
-  if (!title || !title.trim()) {
+  const title = (req.body?.title || req.body?.name || '').trim();
+  const description = (req.body?.description || '').trim();
+  const isPublic = req.body?.isPublic !== false;
+  let creatorId = (req.body?.creatorId || req.body?.requesterId || '').trim();
+  const creatorName = (req.body?.creatorName || 'Musicfy User').trim();
+  const tracks = Array.isArray(req.body?.tracks) ? req.body.tracks : [];
+
+  if (!title) {
     return res.status(400).json({ success: false, error: 'Playlist title is required' });
   }
   if (!creatorId) {
-    return res.status(400).json({ success: false, error: 'creatorId is required' });
+    creatorId = `user_${Math.random().toString(36).substr(2, 9)}`;
   }
 
   const id = `pl_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
   const now = Date.now();
   const trackList = Array.isArray(tracks) ? tracks : [];
-  const artworkUrl = trackList.length > 0 && trackList[0].artworkUrl ? trackList[0].artworkUrl : null;
+  let artworkUrl = null;
+  if (trackList.length > 0) {
+    artworkUrl = trackList[0].artworkUrl || trackList[0].artwork || trackList[0].artworkSmall || null;
+  }
+  const defaultArt = artworkUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80';
 
   const newPlaylist = {
     id,
-    title: title.trim(),
-    description: (description || '').trim(),
-    isPublic: isPublic !== false,
-    creatorId: creatorId.trim(),
-    creatorName: (creatorName || 'Musicfy User').trim(),
-    artworkUrl: artworkUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80',
+    title,
+    name: title,
+    description,
+    isPublic,
+    creatorId,
+    creatorName,
+    artworkUrl: defaultArt,
+    artwork: defaultArt,
     tracks: trackList,
     createdAt: now,
     updatedAt: now
@@ -2047,13 +2082,13 @@ app.post('/api/playlists', (req, res) => {
   playlistsCache.set(id, newPlaylist);
   savePlaylistsToDisk();
 
-  return res.status(201).json({ success: true, playlist: newPlaylist });
+  return res.status(201).json({ success: true, playlist: newPlaylist, ...newPlaylist });
 });
 
 // 4. PUT /api/playlists/:id - Update playlist details (rename, description, toggle public/private)
 app.put('/api/playlists/:id', (req, res) => {
   const { id } = req.params;
-  const { title, description, isPublic, creatorId, tracks } = req.body || {};
+  const { title, name, description, isPublic, creatorId, tracks } = req.body || {};
 
   const pl = playlistsCache.get(id);
   if (!pl) {
@@ -2061,17 +2096,25 @@ app.put('/api/playlists/:id', (req, res) => {
   }
 
   // Permission Guard: Only the creator can modify their playlist
-  if (creatorId && pl.creatorId !== creatorId) {
+  if (creatorId && pl.creatorId && pl.creatorId !== creatorId) {
     return res.status(403).json({ success: false, error: 'Permission denied: You can only edit your own playlists' });
   }
 
-  if (title !== undefined && title.trim()) pl.title = title.trim();
+  const finalTitle = (title || name || '').trim();
+  if (finalTitle) {
+    pl.title = finalTitle;
+    pl.name = finalTitle;
+  }
   if (description !== undefined) pl.description = description.trim();
   if (isPublic !== undefined) pl.isPublic = !!isPublic;
   if (Array.isArray(tracks)) {
     pl.tracks = tracks;
-    if (tracks.length > 0 && tracks[0].artworkUrl) {
-      pl.artworkUrl = tracks[0].artworkUrl;
+    if (tracks.length > 0) {
+      const art = tracks[0].artworkUrl || tracks[0].artwork || tracks[0].artworkSmall;
+      if (art) {
+        pl.artworkUrl = art;
+        pl.artwork = art;
+      }
     }
   }
   pl.updatedAt = Date.now();
@@ -2079,13 +2122,14 @@ app.put('/api/playlists/:id', (req, res) => {
   playlistsCache.set(id, pl);
   savePlaylistsToDisk();
 
-  return res.json({ success: true, playlist: pl });
+  return res.json({ success: true, playlist: pl, ...pl });
 });
 
 // 5. POST /api/playlists/:id/tracks - Add a track to playlist
 app.post('/api/playlists/:id/tracks', (req, res) => {
   const { id } = req.params;
-  const { track, creatorId } = req.body || {};
+  const { track } = req.body || {};
+  const creatorId = req.body?.creatorId || req.body?.requesterId;
 
   if (!track || !track.id) {
     return res.status(400).json({ success: false, error: 'Valid track is required' });
@@ -2097,7 +2141,7 @@ app.post('/api/playlists/:id/tracks', (req, res) => {
   }
 
   // Permission Guard
-  if (creatorId && pl.creatorId !== creatorId) {
+  if (creatorId && pl.creatorId && pl.creatorId !== creatorId) {
     return res.status(403).json({ success: false, error: 'Permission denied: You can only modify your own playlists' });
   }
 
@@ -2105,22 +2149,39 @@ app.post('/api/playlists/:id/tracks', (req, res) => {
 
   const exists = pl.tracks.some(t => t.id === track.id);
   if (!exists) {
-    pl.tracks.push(track);
-    if ((!pl.artworkUrl || pl.artworkUrl.includes('unsplash')) && track.artworkUrl) {
-      pl.artworkUrl = track.artworkUrl;
+    // Normalize track model
+    const normalizedTrack = {
+      id: track.id,
+      title: track.title || 'Untitled Track',
+      artist: track.artist || 'Unknown Artist',
+      artwork: track.artwork || track.artworkSmall || track.artworkUrl || '',
+      artworkSmall: track.artworkSmall || track.artwork || track.artworkUrl || '',
+      artworkUrl: track.artworkUrl || track.artwork || track.artworkSmall || '',
+      streamUrl: track.streamUrl || track.previewUrl || '',
+      previewUrl: track.previewUrl || track.streamUrl || '',
+      duration: track.duration || 0,
+      source: track.source || 'Musicfy',
+      album: track.album || ''
+    };
+
+    pl.tracks.push(normalizedTrack);
+    const art = normalizedTrack.artwork || normalizedTrack.artworkUrl;
+    if ((!pl.artworkUrl || pl.artworkUrl.includes('unsplash')) && art) {
+      pl.artworkUrl = art;
+      pl.artwork = art;
     }
     pl.updatedAt = Date.now();
     playlistsCache.set(id, pl);
     savePlaylistsToDisk();
   }
 
-  return res.json({ success: true, playlist: pl, added: !exists });
+  return res.json({ success: true, playlist: pl, added: !exists, ...pl });
 });
 
 // 6. DELETE /api/playlists/:id/tracks/:trackId - Remove track from playlist
 app.delete('/api/playlists/:id/tracks/:trackId', (req, res) => {
   const { id, trackId } = req.params;
-  const creatorId = req.query.creatorId || req.body?.creatorId;
+  const creatorId = req.query.creatorId || req.body?.creatorId || req.body?.requesterId;
 
   const pl = playlistsCache.get(id);
   if (!pl) {
@@ -2128,7 +2189,7 @@ app.delete('/api/playlists/:id/tracks/:trackId', (req, res) => {
   }
 
   // Permission Guard
-  if (creatorId && pl.creatorId !== creatorId) {
+  if (creatorId && pl.creatorId && pl.creatorId !== creatorId) {
     return res.status(403).json({ success: false, error: 'Permission denied: You can only modify your own playlists' });
   }
 
@@ -2137,21 +2198,25 @@ app.delete('/api/playlists/:id/tracks/:trackId', (req, res) => {
   pl.tracks = pl.tracks.filter(t => t.id !== trackId);
 
   if (pl.tracks.length !== initialLen) {
-    if (pl.tracks.length > 0 && pl.tracks[0].artworkUrl) {
-      pl.artworkUrl = pl.tracks[0].artworkUrl;
+    if (pl.tracks.length > 0) {
+      const art = pl.tracks[0].artworkUrl || pl.tracks[0].artwork || pl.tracks[0].artworkSmall;
+      if (art) {
+        pl.artworkUrl = art;
+        pl.artwork = art;
+      }
     }
     pl.updatedAt = Date.now();
     playlistsCache.set(id, pl);
     savePlaylistsToDisk();
   }
 
-  return res.json({ success: true, playlist: pl });
+  return res.json({ success: true, playlist: pl, ...pl });
 });
 
 // 7. DELETE /api/playlists/:id - Delete playlist
 app.delete('/api/playlists/:id', (req, res) => {
   const { id } = req.params;
-  const creatorId = req.query.creatorId || req.body?.creatorId;
+  const creatorId = req.query.creatorId || req.body?.creatorId || req.body?.requesterId;
 
   const pl = playlistsCache.get(id);
   if (!pl) {
@@ -2159,7 +2224,7 @@ app.delete('/api/playlists/:id', (req, res) => {
   }
 
   // Permission Guard: cannot delete if not the creator
-  if (creatorId && pl.creatorId !== creatorId) {
+  if (creatorId && pl.creatorId && pl.creatorId !== creatorId) {
     return res.status(403).json({ success: false, error: 'Permission denied: You can only delete your own playlists' });
   }
 
@@ -2167,6 +2232,38 @@ app.delete('/api/playlists/:id', (req, res) => {
   savePlaylistsToDisk();
 
   return res.json({ success: true, message: 'Playlist deleted successfully' });
+});
+
+// 8. POST /api/playlists/sync - Sync local device playlists with server
+app.post('/api/playlists/sync', (req, res) => {
+  const { creatorId, playlists } = req.body || {};
+  if (!creatorId || !Array.isArray(playlists)) {
+    return res.json({ success: true, synced: 0 });
+  }
+
+  let syncedCount = 0;
+  for (const p of playlists) {
+    if (p && p.id && !playlistsCache.has(p.id)) {
+      const title = p.title || p.name || 'My Playlist';
+      const defaultArt = p.artworkUrl || p.artwork || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80';
+      playlistsCache.set(p.id, {
+        ...p,
+        title,
+        name: title,
+        creatorId,
+        artworkUrl: defaultArt,
+        artwork: defaultArt,
+        tracks: Array.isArray(p.tracks) ? p.tracks : []
+      });
+      syncedCount++;
+    }
+  }
+
+  if (syncedCount > 0) {
+    savePlaylistsToDisk();
+  }
+
+  return res.json({ success: true, synced: syncedCount });
 });
 
 // 5. Lyrics API proxy (LRCLIB)
