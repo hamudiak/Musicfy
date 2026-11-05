@@ -1,12 +1,13 @@
 {
-  "versionCode": 40,
-  "versionName": "1.0.40",
-  "apkUrl": "https://files.catbox.moe/y0kud4.apk",
+  "versionCode": 41,
+  "versionName": "1.0.41",
+  "apkUrl": "https://musicfyapp.live/Musicfy.apk",
+  "mirrorUrl": "https://tmpfiles.org/dl/wdArJPl08Dww/musicfy.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.40 Available",
-  "message": "Musicfy v1.0.40: 100% Full-Length Audio Playback Engine across Spotify, Apple Music, Deezer & TIDAL (Zero 30-Second Previews).",
-  "releaseNotes": "• 100% Full-Length Audio Playback: Completely eliminated 30-second previews across Web & Android. Tracks now play to the true studio master length (e.g. Zayn - Dusk Till Dawn plays full 3:58).\n• High-Fidelity Studio Audio Resolver: Multi-tier resolver maps tracks to pristine full-length progressive MP3 and fMP4 HLS AAC streams with strict ±25s duration matching.\n• Integrated Hls.js Engine: Seamless seekable hardware-accelerated HLS playback directly in desktop & mobile web browsers with accurate track timers.\n• Android Native HLS Architecture: ExoPlayer automatically switches between standard MP3 and HLS MediaSource for gapless full-length playback without truncation.",
-  "apkSize": 7787153,
-  "sha256": "C05C6577F2215D59D64530CB0EB882E17258B2803BBFBC3726C0CC8FEA5C026D",
-  "publishedAt": 1793448300000
+  "title": "Musicfy v1.0.41 Available",
+  "message": "Musicfy v1.0.41: Cross-Platform Playlists, Deep Linking, Sharing, and Offline Playback Engine.",
+  "releaseNotes": "• Cross-Platform Playlists: Create, edit, and discover public & private playlists synced across Web and Android.\n• Shareable Deep Links: Universal playlist links (musicfyapp.live/playlist/<id>) automatically navigate to the Playlists tab and open the author-styled playlist view.\n• Add to Playlist: Long-press any song or pick from the 3-dots options menu to add tracks to existing playlists or create new ones on the fly.\n• Offline Caching & Queue Playback: Seamless playback prioritizes cached offline studio tracks while continuing uncached tracks online.\n• Search Integration: Dedicated 'Playlists' filter chip in Search to explore curated and public user playlists.",
+  "apkSize": 7842168,
+  "sha256": "57FB1F07E38C56A06D36AAFE282F3C89E5E9E8B3C802E82740D244556DDD7FBD",
+  "publishedAt": 1793450000000
 }
