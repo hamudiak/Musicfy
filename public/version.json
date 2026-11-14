@@ -1,13 +1,13 @@
 {
-  "versionCode": 43,
-  "versionName": "1.0.43",
+  "versionCode": 44,
+  "versionName": "1.0.44",
   "apkUrl": "https://musicfyapp.live/Musicfy.apk",
-  "mirrorUrl": "https://tmpfiles.org/dl/wfAOJN6pVRj2/app-release.apk",
+  "mirrorUrl": "https://tmpfiles.org/dl/wnAu7thHoQsw/app-release.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.43 Available",
-  "message": "Musicfy v1.0.43: Spotify-Grade Playlist UI, Crash Fix for Playlist Details, Cloud Sync & Cross-Platform Discovery.",
-  "releaseNotes": "• Critical Crash Fix: Fixed lateinit trackAdapter initialization crash when opening playlist details while music is playing.\n• Spotify-Grade Playlist Detail UI: Modern dark-glass table layout with uniform circular buttons, perfectly sized 48px covers, and clean track actions.\n• Cross-Platform Playlist Discovery: Added Trendy2026 and persistent cloud sync so PC and Android share playlists seamlessly.\n• Fast Zero-Lag Opening: Playlists pass complete models to details activity for instantaneous 0ms display.\n• Deep Linking Fix: Universal playlist links (https://musicfyapp.live/playlist/<id>) open correctly across Android and Web.",
-  "apkSize": 7844236,
-  "sha256": "1BF371A1936C2FBEB8C43A43E56B27445281F55AB75F2071182E0C004176F084",
-  "publishedAt": 1793462400000
+  "title": "Musicfy v1.0.44 Available",
+  "message": "Musicfy v1.0.44: Fixed Playlist Detail Crash, Added Track Reordering & 3-Dots Options.",
+  "releaseNotes": "• Fixed Playlist Detail Crash: Resolved lifecycle initialization order so tapping any playlist opens smoothly without crashing.\n• Track Play Order Reordering: Move tracks Up / Down via 3-dots menu or drag-and-drop to reorder songs in your playlists.\n• 3-Dots Playlist Track Options: Full options menu for tracks in a playlist (Play, Play Next, Move Up, Move Down, Add to Playlist, Remove from Playlist, Save Offline, View Artist).\n• Owner vs Viewer Permissions: Creators can reorder and remove tracks; viewers can play, save offline, or add to their own library.\n• Offline Playback Guarantee: Downloaded playlist songs automatically stream from local cache with zero data usage.",
+  "apkSize": 7855561,
+  "sha256": "5050FF0D33A07845FDBEFC586B8AD64F117C47C69675DB16801119D9906D67E7",
+  "publishedAt": 1793475600000
 }
