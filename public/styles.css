@@ -4310,7 +4310,7 @@ body {
 /* Playlist detail track row & table header */
 .track-list-table-header {
   display: grid;
-  grid-template-columns: 40px 48px minmax(180px, 1.4fr) minmax(120px, 1fr) 70px 110px;
+  grid-template-columns: 40px 48px minmax(160px, 1.4fr) minmax(100px, 1fr) 60px minmax(120px, auto);
   align-items: center;
   gap: 16px;
   padding: 8px 12px 10px;
@@ -4335,14 +4335,31 @@ body {
 
 .playlist-track-row {
   display: grid !important;
-  grid-template-columns: 40px 48px minmax(180px, 1.4fr) minmax(120px, 1fr) 70px 110px;
+  grid-template-columns: 40px 48px minmax(160px, 1.4fr) minmax(100px, 1fr) 60px minmax(120px, auto);
   align-items: center;
   gap: 16px;
   padding: 8px 12px;
   border-radius: 8px;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
   position: relative;
+}
+
+.playlist-track-row[draggable="true"] {
+  cursor: grab;
+}
+
+.playlist-track-row[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.playlist-track-row.dragging {
+  opacity: 0.45;
+}
+
+.playlist-track-row.drag-over {
+  border-top: 2px solid #1ed760 !important;
+  background: rgba(30, 215, 96, 0.08) !important;
 }
 
 .playlist-track-row:hover {
@@ -4474,6 +4491,12 @@ body {
   stroke: #1ed760 !important;
 }
 
+.track-action-icon-btn.move-up-btn:hover,
+.track-action-icon-btn.move-down-btn:hover {
+  color: #1ed760 !important;
+  background: rgba(30, 215, 96, 0.15) !important;
+}
+
 .track-action-icon-btn.remove-track-btn:hover {
   color: #ff4d4f !important;
   background: rgba(255, 77, 79, 0.15) !important;
@@ -4533,7 +4556,7 @@ body {
 /* Responsive Overrides for Playlist Table */
 @media (max-width: 768px) {
   .track-list-table-header {
-    grid-template-columns: 28px 42px 1fr 50px 76px;
+    grid-template-columns: 28px 42px 1fr 50px minmax(76px, auto);
     gap: 8px;
     padding: 6px 8px;
   }
@@ -4541,7 +4564,7 @@ body {
     display: none !important;
   }
   .playlist-track-row {
-    grid-template-columns: 28px 42px 1fr 50px 76px !important;
+    grid-template-columns: 28px 42px 1fr 50px minmax(76px, auto) !important;
     gap: 8px !important;
     padding: 6px 8px !important;
   }

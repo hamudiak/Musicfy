@@ -198,6 +198,40 @@ async function apiRemoveTrackFromPlaylist(playlistId, trackId) {
   return localPl;
 }
 
+async function apiUpdatePlaylistTracks(playlistId, tracks) {
+  const userId = getMusicfyUserId();
+  const localList = getLocalUserPlaylists();
+  const localPl = localList.find(p => p.id === playlistId);
+
+  // Optimistic local update
+  if (localPl) {
+    localPl.tracks = [...tracks];
+    localPl.updatedAt = Date.now();
+    updateLocalPlaylist(localPl);
+  }
+
+  try {
+    const res = await fetch(`${PLAYLISTS_API}/${encodeURIComponent(playlistId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tracks,
+        creatorId: userId
+      })
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const updated = data.playlist || data;
+      updateLocalPlaylist(updated);
+      return updated;
+    }
+  } catch (e) {
+    console.warn('[UpdatePlaylistTracks] Network error, retained in local storage:', e);
+  }
+
+  return localPl;
+}
+
 async function apiDeletePlaylist(playlistId) {
   const userId = getMusicfyUserId();
   removeLocalPlaylist(playlistId);
@@ -526,7 +560,7 @@ function bindPlaylistDetail(pl) {
     if (tracks.length === 0) {
       list.innerHTML = `<div class="empty-state" style="padding:40px;text-align:center;"><p style="color:var(--text-secondary);font-size:15px;margin-bottom:8px;">No tracks in this playlist yet</p><small style="color:#666;">Add songs from the 3-dots menu on any song</small></div>`;
     } else {
-      list.innerHTML = tracks.map((track, idx) => renderPlaylistTrackRow(track, idx, pl.id, isOwner)).join('');
+      list.innerHTML = tracks.map((track, idx) => renderPlaylistTrackRow(track, idx, pl.id, isOwner, tracks.length)).join('');
 
       list.querySelectorAll('.playlist-track-row').forEach((row, idx) => {
         row.addEventListener('click', (e) => {
@@ -556,8 +590,82 @@ function bindPlaylistDetail(pl) {
         });
       });
 
-      // Owner remove track
+      // Owner Actions: Reorder and Remove
       if (isOwner) {
+        // Move track up
+        list.querySelectorAll('.move-up-btn').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const fromIdx = parseInt(btn.dataset.trackIdx, 10);
+            if (fromIdx <= 0 || fromIdx >= tracks.length) return;
+            const toIdx = fromIdx - 1;
+            const [moved] = tracks.splice(fromIdx, 1);
+            tracks.splice(toIdx, 0, moved);
+            pl.tracks = tracks;
+            bindPlaylistDetail(pl);
+            await apiUpdatePlaylistTracks(pl.id, tracks);
+            showNotification('Track moved up');
+          });
+        });
+
+        // Move track down
+        list.querySelectorAll('.move-down-btn').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const fromIdx = parseInt(btn.dataset.trackIdx, 10);
+            if (fromIdx < 0 || fromIdx >= tracks.length - 1) return;
+            const toIdx = fromIdx + 1;
+            const [moved] = tracks.splice(fromIdx, 1);
+            tracks.splice(toIdx, 0, moved);
+            pl.tracks = tracks;
+            bindPlaylistDetail(pl);
+            await apiUpdatePlaylistTracks(pl.id, tracks);
+            showNotification('Track moved down');
+          });
+        });
+
+        // Drag & Drop Reordering
+        let draggedIdx = null;
+        list.querySelectorAll('.playlist-track-row[draggable="true"]').forEach(row => {
+          row.addEventListener('dragstart', (e) => {
+            draggedIdx = parseInt(row.dataset.idx, 10);
+            row.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(draggedIdx));
+          });
+
+          row.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            row.classList.add('drag-over');
+          });
+
+          row.addEventListener('dragleave', () => {
+            row.classList.remove('drag-over');
+          });
+
+          row.addEventListener('drop', async (e) => {
+            e.preventDefault();
+            row.classList.remove('drag-over');
+            const targetIdx = parseInt(row.dataset.idx, 10);
+            if (draggedIdx !== null && draggedIdx !== targetIdx && draggedIdx >= 0 && targetIdx >= 0) {
+              const [moved] = tracks.splice(draggedIdx, 1);
+              tracks.splice(targetIdx, 0, moved);
+              pl.tracks = tracks;
+              bindPlaylistDetail(pl);
+              await apiUpdatePlaylistTracks(pl.id, tracks);
+              showNotification('Playlist order updated');
+            }
+          });
+
+          row.addEventListener('dragend', () => {
+            row.classList.remove('dragging');
+            list.querySelectorAll('.playlist-track-row').forEach(r => r.classList.remove('drag-over'));
+            draggedIdx = null;
+          });
+        });
+
+        // Remove track
         list.querySelectorAll('.remove-track-btn').forEach(btn => {
           btn.addEventListener('click', async (e) => {
             e.stopPropagation();
@@ -593,7 +701,7 @@ function bindPlaylistDetail(pl) {
   }
 }
 
-function renderPlaylistTrackRow(track, idx, playlistId, isOwner) {
+function renderPlaylistTrackRow(track, idx, playlistId, isOwner, totalCount = 1) {
   const safeTitle = String(track.title || 'Unknown Track');
   const safeArtist = String(track.artist || 'Unknown Artist');
   const safeAlbum = String(track.album || (track.source === 'audius' ? 'Audius Release' : 'Single'));
@@ -606,6 +714,18 @@ function renderPlaylistTrackRow(track, idx, playlistId, isOwner) {
   if (!art || typeof art !== 'string') {
     art = typeof getTrackFallbackArtSVG === 'function' ? getTrackFallbackArtSVG(safeTitle, safeArtist) : '';
   }
+
+  const moveUpBtn = isOwner && idx > 0
+    ? `<button class="track-action-icon-btn move-up-btn" data-track-idx="${idx}" title="Move up in playlist" aria-label="Move up">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"></polyline></svg>
+       </button>`
+    : '';
+
+  const moveDownBtn = isOwner && idx < totalCount - 1
+    ? `<button class="track-action-icon-btn move-down-btn" data-track-idx="${idx}" title="Move down in playlist" aria-label="Move down">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+       </button>`
+    : '';
 
   const removeBtn = isOwner
     ? `<button class="track-action-icon-btn remove-track-btn" data-track-id="${escHtml(track.id)}" title="Remove from playlist" aria-label="Remove from playlist">
@@ -624,7 +744,7 @@ function renderPlaylistTrackRow(track, idx, playlistId, isOwner) {
   const durStr = duration ? (typeof formatTime === 'function' ? formatTime(duration) : formatDurationMs(duration)) : '--:--';
 
   return `
-    <div class="track-row playlist-track-row${isPlaying ? ' playing' : ''}" data-idx="${idx}" data-track-id="${escHtml(track.id)}" style="--i:${idx}">
+    <div class="track-row playlist-track-row${isPlaying ? ' playing' : ''}" data-idx="${idx}" data-track-id="${escHtml(track.id)}" draggable="${isOwner ? 'true' : 'false'}" style="--i:${idx}">
       <div class="track-num">${isPlaying ? '🔊' : idx + 1}</div>
       <img class="track-row-art" src="${escHtml(art)}" alt="${escHtml(safeTitle)}" loading="lazy" data-title="${escHtml(safeTitle)}" data-artist="${escHtml(safeArtist)}">
       <div class="track-row-info">
@@ -637,6 +757,8 @@ function renderPlaylistTrackRow(track, idx, playlistId, isOwner) {
       <div class="track-row-album" title="${escHtml(safeAlbum)}">${escHtml(safeAlbum)}</div>
       <div class="track-row-duration">${durStr}</div>
       <div class="track-row-actions">
+        ${moveUpBtn}
+        ${moveDownBtn}
         ${favBtn}
         ${removeBtn}
         ${menuBtn}
