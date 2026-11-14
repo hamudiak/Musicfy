@@ -1,13 +1,13 @@
 {
-  "versionCode": 44,
-  "versionName": "1.0.44",
+  "versionCode": 45,
+  "versionName": "1.0.45",
   "apkUrl": "https://musicfyapp.live/Musicfy.apk",
-  "mirrorUrl": "https://tmpfiles.org/dl/wnAu7thHoQsw/app-release.apk",
+  "mirrorUrl": "https://tmpfiles.org/dl/wQAI7VkGxKNr/app-release.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.44 Available",
-  "message": "Musicfy v1.0.44: Fixed Playlist Detail Crash, Added Track Reordering & 3-Dots Options.",
-  "releaseNotes": "• Fixed Playlist Detail Crash: Resolved lifecycle initialization order so tapping any playlist opens smoothly without crashing.\n• Track Play Order Reordering: Move tracks Up / Down via 3-dots menu or drag-and-drop to reorder songs in your playlists.\n• 3-Dots Playlist Track Options: Full options menu for tracks in a playlist (Play, Play Next, Move Up, Move Down, Add to Playlist, Remove from Playlist, Save Offline, View Artist).\n• Owner vs Viewer Permissions: Creators can reorder and remove tracks; viewers can play, save offline, or add to their own library.\n• Offline Playback Guarantee: Downloaded playlist songs automatically stream from local cache with zero data usage.",
-  "apkSize": 7855561,
-  "sha256": "5050FF0D33A07845FDBEFC586B8AD64F117C47C69675DB16801119D9906D67E7",
-  "publishedAt": 1793475600000
+  "title": "Musicfy v1.0.45 Available",
+  "message": "Musicfy v1.0.45: Fixed Playlist Touch Screen Crash & Enhanced Stability.",
+  "releaseNotes": "• Critical Touch Crash Fix: Resolved flMiniRoot view reference error on activity launch.\n• Touch & Gesture Stability: Eliminated gesture interception conflict on RecyclerView inside NestedScrollView, preventing layout state crashes on touch.\n• Smooth Playlist Track Options: Access Move Up, Move Down, Remove from Playlist, Play Next, and Save Offline cleanly via 3-dots sheet.\n• Offline Playback Guarantee: Downloaded songs stream with zero data usage directly from local cache.",
+  "apkSize": 7855489,
+  "sha256": "CF4D531CFDFE2ED51591D3EEC8FC4F302B45CF78DDADBB42CC8103A16723AAD2",
+  "publishedAt": 1793481000000
 }
