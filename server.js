@@ -210,6 +210,113 @@ function formatTidalTrack(t) {
   };
 }
 
+async function fetchDeezerIsrcs(query, limit = 10) {
+  try {
+    const sRes = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=${limit}`, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(4000)
+    });
+    if (!sRes.ok) return [];
+    const sJson = await sRes.json();
+    const ids = (sJson.data || []).map(t => t.id).filter(Boolean);
+    const isrcs = new Set();
+    await Promise.allSettled(ids.map(async id => {
+      try {
+        const tRes = await fetch(`https://api.deezer.com/track/${id}`, {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+          signal: AbortSignal.timeout(3500)
+        });
+        if (tRes.ok) {
+          const tj = await tRes.json();
+          if (tj.isrc) isrcs.add(tj.isrc.trim());
+        }
+      } catch (e) {}
+    }));
+    return Array.from(isrcs);
+  } catch (e) {
+    return [];
+  }
+}
+
+async function fetchTidalRawItemsByIsrc(isrc) {
+  try {
+    const r = await fetch(`https://api.tidal.com/v1/tracks?isrc=${encodeURIComponent(isrc)}&countryCode=US`, {
+      headers: {
+        'x-tidal-token': TIDAL_TOKEN,
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      },
+      signal: AbortSignal.timeout(4000)
+    });
+    if (!r.ok) return [];
+    const j = await r.json();
+    return j.items || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function searchTidalTracksViaIsrc(query, limit = 15) {
+  const isrcs = await fetchDeezerIsrcs(query, Math.min(limit, 12));
+  if (!isrcs.length) return [];
+  const results = [];
+  const seenKeys = new Set();
+  await Promise.allSettled(isrcs.map(async isrc => {
+    const items = await fetchTidalRawItemsByIsrc(isrc);
+    for (const raw of items) {
+      const formatted = formatTidalTrack(raw);
+      if (!formatted) continue;
+      const key = `${formatted.title.toLowerCase()}_${formatted.artist.toLowerCase()}`;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        results.push(formatted);
+        break;
+      }
+    }
+  }));
+  return results.slice(0, limit);
+}
+
+async function searchTidalArtistsViaIsrc(query) {
+  const isrcs = await fetchDeezerIsrcs(query, 8);
+  if (!isrcs.length) return [];
+  const artistIds = new Set();
+  await Promise.allSettled(isrcs.map(async isrc => {
+    const items = await fetchTidalRawItemsByIsrc(isrc);
+    for (const raw of items) {
+      if (raw.artist && raw.artist.id) artistIds.add(raw.artist.id);
+      if (Array.isArray(raw.artists)) {
+        raw.artists.forEach(a => { if (a && a.id) artistIds.add(a.id); });
+      }
+    }
+  }));
+  const artists = [];
+  await Promise.allSettled(Array.from(artistIds).slice(0, 12).map(async aid => {
+    try {
+      const r = await fetch(`https://api.tidal.com/v1/artists/${aid}?countryCode=US`, {
+        headers: { 'x-tidal-token': TIDAL_TOKEN, 'User-Agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(3500)
+      });
+      if (!r.ok) return;
+      const a = await r.json();
+      if (!a || !a.name) return;
+      const pictureUrl = a.picture
+        ? `https://resources.tidal.com/images/${a.picture.replace(/-/g, '/')}/320x320.jpg`
+        : 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=320&auto=format&fit=crop';
+      artists.push({
+        id: `td_artist_${a.id}`,
+        rawId: a.id,
+        name: a.name,
+        avatar: pictureUrl,
+        source: 'tidal',
+        subtitle: 'Verified Artist • TIDAL'
+      });
+    } catch (e) {}
+  }));
+  const qLower = query.toLowerCase();
+  artists.sort((a, b) => (b.name.toLowerCase().includes(qLower) ? 1 : 0) - (a.name.toLowerCase().includes(qLower) ? 1 : 0));
+  return artists;
+}
+
 // Helper to format Deezer track items (Feature 4: 4th Library Integration)
 function formatDeezerTrack(t) {
   if (!t || !t.id) return null;
@@ -624,23 +731,24 @@ app.get('/api/search', async (req, res) => {
             },
             signal: AbortSignal.timeout(4500)
           });
-          if (!response.ok) return [];
-          const json = await response.json();
-          return (json.items || []).map(a => {
-            const pictureUrl = a.picture
-              ? `https://resources.tidal.com/images/${a.picture.replace(/-/g, '/')}/320x320.jpg`
-              : 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=320&auto=format&fit=crop';
-            return {
-              id: `td_artist_${a.id}`,
-              name: a.name,
-              avatar: pictureUrl,
-              source: 'tidal',
-              subtitle: 'Verified Artist • TIDAL'
-            };
-          });
-        } catch (e) {
-          return [];
-        }
+          if (response.ok) {
+            const json = await response.json();
+            const items = (json.items || []).map(a => {
+              const pictureUrl = a.picture
+                ? `https://resources.tidal.com/images/${a.picture.replace(/-/g, '/')}/320x320.jpg`
+                : 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=320&auto=format&fit=crop';
+              return {
+                id: `td_artist_${a.id}`,
+                name: a.name,
+                avatar: pictureUrl,
+                source: 'tidal',
+                subtitle: 'Verified Artist • TIDAL'
+              };
+            });
+            if (items.length > 0) return items;
+          }
+        } catch (e) {}
+        return await searchTidalArtistsViaIsrc(query);
       })();
 
       const appleAuthorPromise = (async () => {
@@ -850,13 +958,15 @@ const deezerAuthorPromise = (async () => {
           },
           signal: AbortSignal.timeout(5000)
         });
-        if (!response.ok) return [];
-        const json = await response.json();
-        return (json.items || []).map(formatTidalTrack).filter(Boolean);
+        if (response.ok) {
+          const json = await response.json();
+          const items = (json.items || []).map(formatTidalTrack).filter(Boolean);
+          if (items.length > 0) return items;
+        }
       } catch (e) {
         console.warn('TIDAL search fetch error:', e.message);
-        return [];
       }
+      return await searchTidalTracksViaIsrc(searchQuery, limit);
     })();
 
     // D. Deezer Search Promise (Feature 4)
@@ -1590,6 +1700,14 @@ app.get('/api/artist', async (req, res) => {
               }
             }
           }
+          if (!tidalArtistId) {
+            const isrcArtists = await searchTidalArtistsViaIsrc(artist);
+            const best = isrcArtists.find(x => x.name.toLowerCase() === artist.toLowerCase()) || isrcArtists[0];
+            if (best && best.rawId) {
+              tidalArtistId = best.rawId;
+              if (best.avatar && !artistAvatar) artistAvatar = best.avatar;
+            }
+          }
         } catch (e) {}
       })(),
       (async () => {
@@ -1693,7 +1811,11 @@ app.get('/api/artist', async (req, res) => {
           });
         }
 
-        return items.map(formatTidalTrack).filter(Boolean);
+        const formatted = items.map(formatTidalTrack).filter(Boolean);
+        if (formatted.length === 0) {
+          return await searchTidalTracksViaIsrc(searchQuery, limit);
+        }
+        return formatted;
       } catch (e) {
         return [];
       }
