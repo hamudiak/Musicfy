@@ -1,13 +1,13 @@
 {
-  "versionCode": 45,
-  "versionName": "1.0.45",
+  "versionCode": 46,
+  "versionName": "1.0.46",
   "apkUrl": "https://musicfyapp.live/Musicfy.apk",
-  "mirrorUrl": "https://tmpfiles.org/dl/wQAI7VkGxKNr/app-release.apk",
+  "mirrorUrl": "https://tmpfiles.org/dl/w6AxanChliVT/app-release.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.45 Available",
-  "message": "Musicfy v1.0.45: Fixed Playlist Touch Screen Crash & Enhanced Stability.",
-  "releaseNotes": "• Critical Touch Crash Fix: Resolved flMiniRoot view reference error on activity launch.\n• Touch & Gesture Stability: Eliminated gesture interception conflict on RecyclerView inside NestedScrollView, preventing layout state crashes on touch.\n• Smooth Playlist Track Options: Access Move Up, Move Down, Remove from Playlist, Play Next, and Save Offline cleanly via 3-dots sheet.\n• Offline Playback Guarantee: Downloaded songs stream with zero data usage directly from local cache.",
-  "apkSize": 7855489,
-  "sha256": "CF4D531CFDFE2ED51591D3EEC8FC4F302B45CF78DDADBB42CC8103A16723AAD2",
-  "publishedAt": 1793481000000
+  "title": "Musicfy v1.0.46 Available",
+  "message": "Musicfy v1.0.46: Fixed Spotify, TIDAL & SoundCloud Search Filtering across Tracks, Authors & Artists.",
+  "releaseNotes": "• Strict Library Filtering: Removed Apple Music fallback leakage from Spotify, TIDAL, SoundCloud, Deezer, and Audius searches across Tracks, Authors, and Artist pages.\n• Direct Spotify Search: Added direct Spotify Pathfinder GraphQL search for both Tracks and Authors.\n• Dynamic SoundCloud Client ID: Automatically refreshes expired SoundCloud client_id keys so SoundCloud tracks and creators load reliably.\n• Exact Source Matching: Enforced exact library matching on ArtistActivity catalog filters.",
+  "apkSize": 7859641,
+  "sha256": "362E3E2A1CA1C8FFEF80563AC9C2DD7B89BA321CF3B582BC8F39A91B11390329",
+  "publishedAt": 1795646570000
 }

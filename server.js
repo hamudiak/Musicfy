@@ -20,7 +20,7 @@ process.on('unhandledRejection', (reason, promise) => {
 const scClient = new sc.Client();
 
 // Dynamic SoundCloud client ID cache with auto-refresh
-let scClientId = 'pJaCCaoD8RMOSFmlbrbYQuyvkjP1fiES';
+let scClientId = 'IZJljNs8uHEE4aUFoUFDyF8ztrORYxq3';
 async function getSoundCloudClientId(force = false) {
   if (scClientId && !force) return scClientId;
   try {
@@ -28,7 +28,7 @@ async function getSoundCloudClientId(force = false) {
     if (!scClientId) throw new Error('keygen returned empty');
     return scClientId;
   } catch (e) {
-    return 'pJaCCaoD8RMOSFmlbrbYQuyvkjP1fiES'; // reliable fallback key
+    return 'IZJljNs8uHEE4aUFoUFDyF8ztrORYxq3'; // reliable fallback key
   }
 }
 
@@ -788,8 +788,12 @@ const deezerAuthorPromise = (async () => {
 
 
 
-      const authorResponse = { results: mergedArtists, resultCount: mergedArtists.length, type: 'author' };
-      if (mergedArtists.length > 0) {
+      const filteredArtists = library !== 'all'
+        ? mergedArtists.filter(item => (item.source || '').toLowerCase() === library)
+        : mergedArtists;
+
+      const authorResponse = { results: filteredArtists, resultCount: filteredArtists.length, type: 'author' };
+      if (filteredArtists.length > 0) {
         searchServerCache.set(cacheKey, { timestamp: Date.now(), data: authorResponse });
       }
       return res.json(authorResponse);
@@ -945,6 +949,11 @@ const deezerAuthorPromise = (async () => {
         const releaseTime = new Date(t.releaseDate).getTime();
         return !isNaN(releaseTime) ? (now - releaseTime <= maxAgeMs) : true;
       });
+    }
+
+    // Enforce strict library filter if a specific library was requested
+    if (library !== 'all') {
+      merged = merged.filter(t => (t.source || '').toLowerCase() === library);
     }
 
     const trackResponse = { results: merged, resultCount: merged.length, type: 'track' };
