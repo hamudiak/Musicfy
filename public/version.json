@@ -3,11 +3,11 @@
   "versionName": "1.0.47",
   "apkUrl": "/Musicfy.apk",
   "mirrorUrl": "https://tmpfiles.org/dl/wdAKajCfQeuA/app-release.apk",
-  "directDownloadUrl": "https://colon-disc-audio-reservations.trycloudflare.com/Musicfy.apk",
+  "directDownloadUrl": "https://according-survivor-duty-accessibility.trycloudflare.com/Musicfy.apk",
   "title": "Musicfy v1.0.47 Available",
   "message": "Musicfy v1.0.47: Restored TIDAL Search Results across Tracks, Authors & Artists.",
   "releaseNotes": "• TIDAL Search Restored: Uses TIDAL's public ISRC catalog lookup (/v1/tracks?isrc=...) and artist top-tracks (/v1/artists/{id}/toptracks) to return genuine TIDAL tracks, artists, and lossless artwork with zero login.\n• Strict Library Isolation: Zero Apple Music leakage across Spotify, TIDAL, SoundCloud, Deezer, and Audius.\n• Live Auto-Update: Automatically detects updates via the active public server.",
-  "apkSize": 7864401,
-  "sha256": "E7D271A362B3D4DFE9B9A6C54A6D4C60D88BEE96C0BECCAC67BC29D32DEBD65A",
+  "apkSize": 7864265,
+  "sha256": "C5D3B60C59CA3BD69B7E747F344ED3F9ED9DF8B4DD40F7851E90E7B294A70A5F",
   "publishedAt": 1795648400000
 }

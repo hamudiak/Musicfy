@@ -3702,8 +3702,8 @@ function setupAndroidDownloadButton() {
   const downloadBtn = $('topbarAndroidBtn');
   if (!downloadBtn) return;
 
-  const targetUrl = 'https://musicfyapp.live/musicfy.apk';
-  downloadBtn.href = targetUrl;
+  // Use relative path by default so it works seamlessly on any domain/mirror
+  downloadBtn.href = '/Musicfy.apk';
   downloadBtn.setAttribute('download', 'Musicfy.apk');
 
   // Fetch version info to dynamically update tooltip with latest version
@@ -3714,6 +3714,9 @@ function setupAndroidDownloadButton() {
         const titleText = `Download Musicfy Android v${data.versionName} (Latest APK)`;
         downloadBtn.title = titleText;
         downloadBtn.setAttribute('aria-label', titleText);
+        if (data.apkUrl && typeof data.apkUrl === 'string') {
+          downloadBtn.href = data.apkUrl;
+        }
       }
     })
     .catch(err => {
