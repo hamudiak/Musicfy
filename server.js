@@ -2793,7 +2793,7 @@ app.get(['/api/app-version', '/app-version'], (req, res) => {
 });
 
 // --- Android APK Direct Download Route (Both case variants supported) ---
-app.get(['/musicfy.apk', '/Musicfy.apk', '/api/download-apk', '/download-apk', '/api/apk', '/apk'], (req, res) => {
+app.get(['/musicfy.apk', '/Musicfy.apk', '/api/musicfy.apk', '/api/Musicfy.apk', '/api/download-apk', '/download-apk', '/api/apk', '/apk'], (req, res) => {
   res.set('Cache-Control', 'public, max-age=300, must-revalidate');
   const apkPath = fs.existsSync(path.join(BASE_DIR, 'public', 'musicfy.apk'))
     ? path.join(BASE_DIR, 'public', 'musicfy.apk')
