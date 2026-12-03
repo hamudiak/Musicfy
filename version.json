@@ -1,11 +1,12 @@
 {
-  "versionCode": 48,
-  "versionName": "1.0.48",
+  "versionCode": 49,
+  "versionName": "1.0.49",
   "apkUrl": "/Musicfy.apk",
-  "title": "Musicfy v1.0.48 Available",
-  "message": "Musicfy v1.0.48: Universal Playback Fix (Montagem Zora & All Libraries) + Cloud DB Ready.",
-  "releaseNotes": "• Universal Playback Fixed: Tracks across Spotify, Apple Music, TIDAL, Deezer, and SoundCloud (including Montagem Zora and Slowed/Sped Up variants) now stream reliably with Range seeking and DRM fallback.\n• Direct On-Device Audio Resolution: Android now resolves YouTube Innertube IOS audio streams directly on-device with zero reliance on external proxies.\n• Cloud Database & Free Hosting Ready: Full PostgreSQL/Supabase persistence and Render/Docker deployment support.",
-  "apkSize": 7869509,
-  "sha256": "5EC217D8A02F41D6450A54C76A6AC4331C505FEC85BE7AE7FD2D738738346A74",
-  "publishedAt": 1796337420000
+  "directDownloadUrl": "https://musicfy-live.onrender.com/Musicfy.apk",
+  "title": "Musicfy v1.0.49 Available",
+  "message": "Musicfy v1.0.49: Direct Render + Supabase Hosting & Universal Playback (Montagem Zora & All Libraries).",
+  "releaseNotes": "• Direct Render + Supabase Hosting: Connected directly to live PostgreSQL playlists & auto-updating APK endpoint (https://musicfy-live.onrender.com/Musicfy.apk).\n• Universal Playback Fixed: Tracks across Spotify, Apple Music, TIDAL, Deezer, and SoundCloud (including Montagem Zora and Slowed/Sped Up variants) play reliably with zero datacenter hangs.\n• Direct On-Device Audio Resolution: Resolves full YouTube Innertube IOS audio directly on-device with zero dependency on external proxies.",
+  "apkSize": 7869713,
+  "sha256": "05CCC4D197181E3F6296CF245EBEFBC8C55616B9113EACEFB60C02EE428F34FC",
+  "publishedAt": 1796339030000
 }

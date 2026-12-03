@@ -1381,6 +1381,7 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
       const json = await res.json();
       const tracks = json.collection || [];
       const candidates = [];
+      const relaxedScCandidates = [];
 
       for (const t of tracks) {
         if (t.policy === 'SNIP' || t.policy === 'BLOCK') continue;
@@ -1388,17 +1389,7 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
         if (durSec < 45 || durSec > 900) continue;
 
         const tTitle = (t.title || '').toLowerCase();
-        // Reject remixes, slowed, sped up, 1 hour sets ONLY when not requested
-        const unrequestedVariant = STREAM_VARIANT_KEYWORDS.some(v => !requestedVariants.includes(v) && tTitle.includes(v));
-        if (unrequestedVariant || tTitle.includes('1 hour') || tTitle.includes('10 hour') || tTitle.includes('tribute') || tTitle.includes('reaction')) {
-          continue;
-        }
-        // Require any explicitly requested variant (e.g. "slowed")
-        if (requestedVariants.length > 0 && !requestedVariants.some(v => tTitle.includes(v))) {
-          continue;
-        }
-
-        if (targetSec > 30 && Math.abs(durSec - targetSec) > Math.max(25, Math.round(targetSec * 0.25))) {
+        if (tTitle.includes('1 hour') || tTitle.includes('10 hour') || tTitle.includes('tribute') || tTitle.includes('reaction') || tTitle.includes('tutorial')) {
           continue;
         }
 
@@ -1407,14 +1398,35 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
           t.media?.transcodings?.find(m => isUnencryptedTranscoding(m) && (m.format?.mime_type || '').includes('audio/mp4')) ||
           t.media?.transcodings?.find(m => isUnencryptedTranscoding(m));
 
-        if (trans) {
-          candidates.push({
+        if (!trans) continue;
+
+        // Collect relaxed SoundCloud full-length fallback if title words match
+        const scWordHits = titleWords.length > 0 ? titleWords.filter(w => tTitle.includes(w)).length : 1;
+        const scWordRatio = titleWords.length > 0 ? scWordHits / titleWords.length : 1;
+        if (durSec <= 600 && (scWordRatio >= 0.6 || tTitle.includes((cleanTitle || effectiveTitle).toLowerCase()))) {
+          let rScore = targetSec > 0 ? -Math.abs(durSec - targetSec) : 0;
+          if (requestedVariants.length > 0 && requestedVariants.some(v => tTitle.includes(v))) rScore += 200;
+          if (requestedVariants.length === 0 && !STREAM_VARIANT_KEYWORDS.some(v => tTitle.includes(v))) rScore += 150;
+          relaxedScCandidates.push({
             title: t.title,
             durSec,
-            diff: targetSec > 0 ? Math.abs(durSec - targetSec) : 0,
+            score: rScore,
             trans
           });
         }
+
+        // Strict variant & duration checks
+        const unrequestedVariant = STREAM_VARIANT_KEYWORDS.some(v => !requestedVariants.includes(v) && tTitle.includes(v));
+        if (unrequestedVariant) continue;
+        if (requestedVariants.length > 0 && !requestedVariants.some(v => tTitle.includes(v))) continue;
+        if (targetSec > 30 && Math.abs(durSec - targetSec) > Math.max(25, Math.round(targetSec * 0.25))) continue;
+
+        candidates.push({
+          title: t.title,
+          durSec,
+          diff: targetSec > 0 ? Math.abs(durSec - targetSec) : 0,
+          trans
+        });
       }
 
       if (candidates.length > 0) {
@@ -1439,10 +1451,14 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
           }
         }
       }
+
+      // Hold relaxed SoundCloud matches in outer scope if YouTube fails on datacenter IPs
+      var savedRelaxedSc = relaxedScCandidates.sort((a, b) => b.score - a.score);
+      var savedScKey = key;
     }
   } catch (scErr) {}
 
-  // 2. Tier 2: YouTube Full Audio via Fast Innertube IOS Client (+ ytdl-core backup)
+  // 2. Tier 2: YouTube Full Audio via Fast Innertube IOS Client (+ capped 3.5s ytdl-core backup)
   try {
     const queries = [];
     if (effectiveTitle && cleanArtist) {
@@ -1463,7 +1479,7 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
           'Accept-Language': 'en-US,en;q=0.9'
         },
-        signal: AbortSignal.timeout(5000)
+        signal: AbortSignal.timeout(3500)
       });
       if (!sRes.ok) continue;
       const html = await sRes.text();
@@ -1526,7 +1542,7 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
 
     candidates.sort((a, b) => b.score - a.score);
 
-    for (const cand of candidates.slice(0, 3)) {
+    for (const cand of candidates.slice(0, 2)) {
       const iosAudio = await fetchYouTubeAudioViaInnertube(cand.videoId);
       if (iosAudio && iosAudio.url) {
         return {
@@ -1541,30 +1557,57 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
       }
     }
 
-    // Backup: ytdl-core if Innertube IOS missed
+    // Capped backup: ytdl-core (3.5s hard cap so cloud IPs never hang 25s+)
     const ytdl = await getYtdl();
     if (ytdl && candidates.length > 0) {
-      for (const cand of candidates.slice(0, 2)) {
-        try {
-          const info = await ytdl.getInfo(cand.videoId);
-          const audioFormats = (info.formats || []).filter(f => !f.hasVideo && f.hasAudio && f.url);
-          if (audioFormats.length > 0) {
-            audioFormats.sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
-            return {
-              source: 'youtube',
-              title: cand.title,
-              durationSec: cand.sec,
-              protocol: 'progressive',
-              isHls: false,
-              mimeType: 'audio/mp4',
-              streamUrl: audioFormats[0].url
-            };
-          }
-        } catch (_) {}
-      }
+      const cand = candidates[0];
+      try {
+        const info = await Promise.race([
+          ytdl.getInfo(cand.videoId),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('ytdl timeout')), 3500))
+        ]);
+        const audioFormats = (info.formats || []).filter(f => !f.hasVideo && f.hasAudio && f.url);
+        if (audioFormats.length > 0) {
+          audioFormats.sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+          return {
+            source: 'youtube',
+            title: cand.title,
+            durationSec: cand.sec,
+            protocol: 'progressive',
+            isHls: false,
+            mimeType: 'audio/mp4',
+            streamUrl: audioFormats[0].url
+          };
+        }
+      } catch (_) {}
     }
   } catch (ytErr) {
     console.warn('YouTube full audio resolve error:', ytErr.message);
+  }
+
+  // 3. Tier 3: Relaxed SoundCloud Full-Length Fallback (works reliably from cloud datacenter IPs)
+  if (typeof savedRelaxedSc !== 'undefined' && savedRelaxedSc.length > 0) {
+    for (const best of savedRelaxedSc.slice(0, 2)) {
+      try {
+        const mRes = await fetch(`${best.trans.url}${best.trans.url.includes('?') ? '&' : '?'}client_id=${savedScKey}`, {
+          signal: AbortSignal.timeout(3000)
+        });
+        if (mRes.ok) {
+          const mData = await mRes.json();
+          if (mData.url && !mData.url.includes('/cbcs/') && !mData.url.includes('/cenc/') && !mData.url.includes('/preview/')) {
+            return {
+              source: 'soundcloud',
+              title: best.title,
+              durationSec: best.durSec,
+              protocol: best.trans.format?.protocol,
+              isHls: best.trans.format?.protocol === 'hls' || mData.url.includes('.m3u8'),
+              mimeType: 'audio/mpeg',
+              streamUrl: mData.url
+            };
+          }
+        }
+      } catch (_) {}
+    }
   }
 
   return null;
@@ -1700,6 +1743,19 @@ async function handleStreamResolution(req, res, serviceName, cleanId, title, art
       if (itunesRes.ok) {
         const d = await itunesRes.json();
         fallbackUrl = d.results?.[0]?.previewUrl || null;
+      }
+    } catch (e) {}
+  }
+
+  // Last-resort cross-library Deezer preview safety net so a track never returns 404
+  if (!fallbackUrl && (cleanTitle || cleanArtist)) {
+    try {
+      const dzSearchRes = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent((cleanTitle + ' ' + cleanArtist).trim())}&limit=1`, {
+        signal: AbortSignal.timeout(2000)
+      });
+      if (dzSearchRes.ok) {
+        const dzSearchJson = await dzSearchRes.json();
+        fallbackUrl = dzSearchJson?.data?.[0]?.preview || null;
       }
     } catch (e) {}
   }
@@ -2344,7 +2400,7 @@ app.get('/api/health', async (req, res) => {
   return res.json({
     ok: true,
     service: 'musicfy',
-    version: '1.0.48',
+    version: '1.0.49',
     storage: db.getStorageMode(),
     playlistsCount: playlistsCache.size,
     uptimeSec: Math.round(process.uptime())
