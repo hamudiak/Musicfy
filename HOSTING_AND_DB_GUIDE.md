@@ -1,60 +1,59 @@
-# Musicfy — Free Database & Vercel-Alternative Hosting Guide
+# Musicfy — Free Cloud Database & Vercel-Alternative Hosting Guide
 
-This project has been upgraded so it can run 100% free outside Vercel (zero bandwidth/payment freezes) with a persistent PostgreSQL cloud database that automatically creates tables and seeds all existing playlists (`playlists.json`) without ever wiping or modifying them.
+Your free cloud PostgreSQL database on **Supabase** is already provisioned, secured with Row-Level Security (RLS), and seeded with all existing playlists!
+
+---
+
+## Live Database Details (Already Provisioned & Seeded)
+- **Provider:** Supabase (Free Tier)
+- **Project Name:** `musicfy-db`
+- **Project Ref / ID:** `qnrfthreafdimtvmtfme`
+- **Region:** `eu-central-1`
+- **Supabase API URL:** `https://qnrfthreafdimtvmtfme.supabase.co`
+- **Dashboard Link:** `https://supabase.com/dashboard/project/qnrfthreafdimtvmtfme`
+- **Seeded Tables:**
+  - `public.playlists` (4 playlists pre-seeded including `Trendy2026` with all 5 tracks; RLS enabled)
+  - `public.canvas_cache` (13 visual canvas entries pre-seeded; RLS enabled)
+
+> **Security Note:** Never commit `DATABASE_URL` passwords or `SUPABASE_SERVICE_ROLE_KEY` into Git. Set them only inside your hosting provider's Environment Variables dashboard.
 
 ---
 
 ## Architecture Overview
 - **Web + API Hosting (Vercel Alternative):** [Render.com](https://render.com) Free Web Service (using [`render.yaml`](render.yaml)) or [Koyeb](https://www.koyeb.com) / [Fly.io](https://fly.io) / Railway (using [`Dockerfile`](Dockerfile)).
-- **Persistent Cloud Database (Free Tier):** [Supabase](https://supabase.com) Free PostgreSQL (500 MB) or [Neon.tech](https://neon.tech) Free Serverless Postgres.
-- **Database Driver & Auto-Seeding:** [`services/db.js`](services/db.js) + [`db/schema.sql`](db/schema.sql).
-  - When `DATABASE_URL` is set, Musicfy automatically creates the `playlists` and `canvas_cache` tables on first boot and safely inserts any missing playlists from `playlists.json` (`ON CONFLICT DO NOTHING`).
-  - Also supports `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (PostgREST mode), or local `playlists.json` fallback when running offline.
+- **Database Driver (`services/db.js`):** Automatically connects via `DATABASE_URL` (`pg.Pool` Postgres mode) or `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (`supabase-rest` mode), or falls back to local `playlists.json` when running offline.
 
 ---
 
-## Step 1: Create Your Free Cloud PostgreSQL Database (2 minutes)
-### Option A — Supabase (Recommended)
-1. Sign up free at **https://supabase.com** (no credit card required).
-2. Click **New Project**, choose a name (`musicfy-db`), set a database password, and select the region closest to you.
-3. Wait ~1 minute for provisioning, then click **Connect** (top bar) → **Connection String** → **Session pooler** (IPv4 compatible).
-4. Copy the Postgres URI, e.g.:
-   `postgresql://postgres.<ref>:<YOUR_PASSWORD>@aws-0-<region>.pooler.supabase.com:5432/postgres`
-
-### Option B — Neon Serverless Postgres
-1. Sign up free at **https://neon.tech** → **Create Project** (`musicfy`).
-2. Copy the `DATABASE_URL` connection string shown on the dashboard.
-
-*(Optional)* You can also inspect or pre-apply [`db/schema.sql`](db/schema.sql) in the SQL Editor, though Musicfy runs it automatically on startup.
-
----
-
-## Step 2: Deploy Musicfy on Render.com (Free Vercel Alternative, 3 minutes)
-1. Push your latest `main` branch to GitHub (`https://github.com/hamudiak/Musicfy`).
-2. Go to **https://dashboard.render.com** and sign in with GitHub (no credit card required for free Web Services).
+## Deploy Musicfy on Render.com (Free Vercel Alternative — 2 Minutes)
+1. Open your Supabase connection string:
+   - Go to **https://supabase.com/dashboard/project/qnrfthreafdimtvmtfme**
+   - Click **Connect** (top bar) → **Connection String** → **Session pooler** (IPv4 compatible).
+   - Copy the PostgreSQL URI (`postgresql://postgres.qnrfthreafdimtvmtfme:<YOUR_DB_PASSWORD>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres`).
+2. Go to **https://dashboard.render.com** and sign in with GitHub (`hamudiak`, no credit card required for free Web Services).
 3. Click **New +** → **Blueprint** (or **Web Service**), connect repository `hamudiak/Musicfy`.
-4. Render automatically reads [`render.yaml`](render.yaml):
+4. Render automatically detects [`render.yaml`](render.yaml):
    - **Build Command:** `npm install`
    - **Start Command:** `node server.js`
    - **Health Check Path:** `/api/health`
-5. In **Environment Variables**, add:
+5. In **Environment Variables**, set:
    - Key: `DATABASE_URL`
-   - Value: *(paste your Supabase/Neon URI from Step 1)*
-6. Click **Apply / Deploy**. Your public site will be live within ~2 minutes (e.g. `https://musicfy-live.onrender.com`).
-7. Verify deployment by visiting `https://<your-render-url>/api/health` — it should return `"ok": true, "storage": "postgres", "playlistsCount": 4`.
+   - Value: *(paste the Supabase Session Pooler URI from Step 1)*
+6. Click **Apply / Deploy**. Once live (~2 minutes), visit `https://<your-render-url>/api/health`:
+   - It should report `"ok": true, "storage": "postgres", "playlistsCount": 4`.
 
 ---
 
-## Step 3: Connect Your Custom Domain (`musicfyapp.live`)
+## Connect Your Custom Domain (`musicfyapp.live`)
 1. In Render → your `musicfy-live` service → **Settings** → **Custom Domains** → **Add Custom Domain**.
-2. Enter `musicfyapp.live` (and `www.musicfyapp.live`).
-3. Copy the `CNAME` / `A` DNS records Render gives you and update them at your domain registrar (removing Vercel's old DNS records).
-4. Render automatically provisions a free Let's Encrypt SSL certificate. Both the website and the Android app (`v1.0.48+`) will automatically talk to Render with zero downtime.
+2. Add `musicfyapp.live` (and `www.musicfyapp.live`).
+3. Update the DNS records at your domain registrar to point to Render (replacing Vercel's old records).
+4. Render automatically provisions a free Let's Encrypt SSL certificate. Both the website and Android app (`v1.0.48`) will immediately connect to Render with zero downtime.
 
 ---
 
-## Step 4: Optional Free Keep-Alive Ping (Prevent Free-Tier Sleep)
-Render's free tier spins down after 15 minutes of inactivity (~30s cold start). To keep Musicfy warm 24/7 for free:
-1. Create a free monitor at **https://uptimerobot.com** or **https://cron-job.org**.
-2. Set an HTTP `GET` check every **10–14 minutes** to:
+## Optional Free Keep-Alive Ping (Prevent Free-Tier Sleep)
+Render free services spin down after 15 minutes of inactivity. To keep Musicfy awake 24/7 for free:
+1. Sign up free at **https://uptimerobot.com** or **https://cron-job.org**.
+2. Create an HTTP `GET` check every **10–14 minutes** to:
    `https://musicfyapp.live/api/health` (or `https://<your-render-url>/api/health`).
