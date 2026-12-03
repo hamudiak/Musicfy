@@ -2959,12 +2959,12 @@ async function playTrack(track, idx) {
   if (navigator.onLine && !isOfflineCached && audioUrl.startsWith('/api/')) {
     try {
       const sep = audioUrl.includes('?') ? '&' : '?';
-      const jsonRes = await fetch(`${audioUrl}${sep}format=json`, { signal: AbortSignal.timeout(3000) });
+      const jsonRes = await fetch(`${audioUrl}${sep}format=json`, { signal: AbortSignal.timeout(12000) });
       if (jsonRes.ok) {
         const sData = await jsonRes.json();
         if (sData.streamUrl) {
           streamToPlay = sData.streamUrl;
-          isHlsStream = !!sData.isHls || streamToPlay.includes('.m3u8') || streamToPlay.includes('/hls');
+          isHlsStream = !!sData.isHls || (!sData.proxied && !streamToPlay.startsWith('/api/stream-proxy') && (streamToPlay.includes('.m3u8') || streamToPlay.includes('/hls')));
           if (sData.duration && sData.duration > 30) {
             track.duration = sData.duration * 1000;
             dom.totalTime.textContent = formatTime(track.duration);
@@ -2975,7 +2975,7 @@ async function playTrack(track, idx) {
       console.warn('Fast stream format resolution fallback:', e);
     }
   } else {
-    isHlsStream = streamToPlay.includes('.m3u8') || streamToPlay.includes('/hls');
+    isHlsStream = !streamToPlay.startsWith('/api/stream-proxy') && (streamToPlay.includes('.m3u8') || streamToPlay.includes('/hls'));
   }
 
   if (isHlsStream && window.Hls && Hls.isSupported()) {

@@ -1,13 +1,11 @@
 {
-  "versionCode": 47,
-  "versionName": "1.0.47",
+  "versionCode": 48,
+  "versionName": "1.0.48",
   "apkUrl": "/Musicfy.apk",
-  "mirrorUrl": "https://tmpfiles.org/dl/wdAKajCfQeuA/app-release.apk",
-  "directDownloadUrl": "https://beyond-departure-ensuring-yoga.trycloudflare.com/Musicfy.apk",
-  "title": "Musicfy v1.0.47 Available",
-  "message": "Musicfy v1.0.47: Restored TIDAL Search Results across Tracks, Authors & Artists.",
-  "releaseNotes": "• TIDAL Search Restored: Uses TIDAL's public ISRC catalog lookup (/v1/tracks?isrc=...) and artist top-tracks (/v1/artists/{id}/toptracks) to return genuine TIDAL tracks, artists, and lossless artwork with zero login.\n• Strict Library Isolation: Zero Apple Music leakage across Spotify, TIDAL, SoundCloud, Deezer, and Audius.\n• Live Auto-Update: Automatically detects updates via the active public server.",
-  "apkSize": 7864265,
-  "sha256": "C5D3B60C59CA3BD69B7E747F344ED3F9ED9DF8B4DD40F7851E90E7B294A70A5F",
-  "publishedAt": 1795648400000
+  "title": "Musicfy v1.0.48 Available",
+  "message": "Musicfy v1.0.48: Universal Playback Fix (Montagem Zora & All Libraries) + Cloud DB Ready.",
+  "releaseNotes": "• Universal Playback Fixed: Tracks across Spotify, Apple Music, TIDAL, Deezer, and SoundCloud (including Montagem Zora and Slowed/Sped Up variants) now stream reliably with Range seeking and DRM fallback.\n• Direct On-Device Audio Resolution: Android now resolves YouTube Innertube IOS audio streams directly on-device with zero reliance on external proxies.\n• Cloud Database & Free Hosting Ready: Full PostgreSQL/Supabase persistence and Render/Docker deployment support.",
+  "apkSize": 7869509,
+  "sha256": "5EC217D8A02F41D6450A54C76A6AC4331C505FEC85BE7AE7FD2D738738346A74",
+  "publishedAt": 1796337420000
 }

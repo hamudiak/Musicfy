@@ -1,0 +1,15 @@
+node_modules
+.git
+.test_bridge
+.zcode
+android
+rea
+rea.zip
+cloudflared.exe
+*.bat
+*.cmd
+*.apk
+test_*.js
+check_*.js
+clean_cache.js
+photo_*.jpg
