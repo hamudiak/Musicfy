@@ -1,12 +1,12 @@
 {
-  "versionCode": 51,
-  "versionName": "1.0.51",
+  "versionCode": 52,
+  "versionName": "1.0.52",
   "apkUrl": "/Musicfy.apk",
   "directDownloadUrl": "https://musicfy-live.onrender.com/Musicfy.apk",
-  "title": "Musicfy v1.0.51 Available",
-  "message": "Musicfy v1.0.51: Hardened In-App Updater, SHA-256 & Signature Verification, HTTPS-Only Security.",
-  "releaseNotes": "• Verified In-App Updates: Removed all legacy third-party mirror URLs and enforced strict HTTPS official host allowlisting.\n• SHA-256 & Signature Check: Every in-app APK update is SHA-256 verified and matched against Musicfy's release signing certificate before install.\n• HTTPS-Only Network Hardening: Disabled cleartext HTTP traffic, restricted backup exposure, and scoped FileProvider paths strictly to verified update cache files.",
-  "apkSize": 7957293,
-  "sha256": "6B16BFF40CF09E2DDA5CA88552CF9F263DFC7C362A716560A12A33E2BB5DA67D",
-  "publishedAt": 1796344250000
+  "title": "Musicfy v1.0.52 Available",
+  "message": "Musicfy v1.0.52: Cinematic Auto-Fading Live Lyrics Focus Mode.",
+  "releaseNotes": "• Auto-Fading Lyrics Window: Leave Live lyrics untouched for 2 seconds and the dark window and controls smoothly fade away.\n• Smooth Phrase Focus: Highlights the active centered phrase while softly fading the previous line above and upcoming phrase below in fluid motion.\n• Instant Control Wake: Touch or manually scroll lyrics at any time to restore the window and sync controls immediately.",
+  "apkSize": 7961425,
+  "sha256": "1A7252572BED4ECDBF7C06F1019B01502FF34523B79A000330DBD6CB5ED47D7C",
+  "publishedAt": 1796345106958
 }
