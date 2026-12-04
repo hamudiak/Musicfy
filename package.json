@@ -1,6 +1,6 @@
 {
   "name": "musicfy",
-  "version": "1.0.0",
+  "version": "1.0.51",
   "description": "Musicfy - A lite experimental music player",
   "main": "index.js",
   "scripts": {

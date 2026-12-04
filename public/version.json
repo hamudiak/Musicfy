@@ -1,12 +1,12 @@
 {
-  "versionCode": 50,
-  "versionName": "1.0.50",
+  "versionCode": 51,
+  "versionName": "1.0.51",
   "apkUrl": "/Musicfy.apk",
   "directDownloadUrl": "https://musicfy-live.onrender.com/Musicfy.apk",
-  "title": "Musicfy v1.0.50 Available",
-  "message": "Musicfy v1.0.50: Ultra-Low-Latency (<1s) On-Device Playback & Instant Queue Lookahead.",
-  "releaseNotes": "• Sub-Second Track Start: Parallel SoundCloud + YouTube Innertube IOS audio race resolves tracks directly on-device (~400-800ms), bypassing Render datacenter proxy latency.\n• Zero-Lag Taps & Lookahead: Rapidly switching tracks cancels stale loads cleanly, and Next tracks pre-resolve in the background.\n• Faster Auto-Update Discovery: Reduced update check cooldown from 5 minutes to 1 minute and added datacenter circuit breaker on Render.",
-  "apkSize": 7872233,
-  "sha256": "8F3E5D08A73060B0FC36B9F287F1B8861326FEDD8A60AA27509E09600081E94F",
-  "publishedAt": 1796343400000
+  "title": "Musicfy v1.0.51 Available",
+  "message": "Musicfy v1.0.51: Hardened In-App Updater, SHA-256 & Signature Verification, HTTPS-Only Security.",
+  "releaseNotes": "• Verified In-App Updates: Removed all legacy third-party mirror URLs and enforced strict HTTPS official host allowlisting.\n• SHA-256 & Signature Check: Every in-app APK update is SHA-256 verified and matched against Musicfy's release signing certificate before install.\n• HTTPS-Only Network Hardening: Disabled cleartext HTTP traffic, restricted backup exposure, and scoped FileProvider paths strictly to verified update cache files.",
+  "apkSize": 7957293,
+  "sha256": "6B16BFF40CF09E2DDA5CA88552CF9F263DFC7C362A716560A12A33E2BB5DA67D",
+  "publishedAt": 1796344250000
 }
