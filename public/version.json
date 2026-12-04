@@ -1,12 +1,12 @@
 {
-  "versionCode": 53,
-  "versionName": "1.0.53",
+  "versionCode": 54,
+  "versionName": "1.0.54",
   "apkUrl": "/Musicfy.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.53 Available",
-  "message": "Musicfy v1.0.53: Official musicfyapp.live domain, fixed in-app updater, and auto-fading cinematic lyrics.",
-  "releaseNotes": "• Official Custom Domain: Switched primary backend & updater domain to https://musicfyapp.live (with Render automatic fallback).\n• Fixed In-App Updater: Resolved the v1.0.51 .apk.tmp signature check issue causing \"Unable to download update\" and added backup host fallback.\n• Cinematic Live Lyrics: Leave lyrics untouched for 2s to smoothly fade out the dark window and focus on the active phrase.\n• Note for v1.0.51 Users: If v1.0.51 hits its old download bug, install once from https://musicfyapp.live/Musicfy.apk — all future in-app updates work automatically.",
-  "apkSize": 7961912,
-  "sha256": "0B4EBB571A15FAD670B8ED5BAFD54480F78CC635CE5870550E3AD8D88CD36F7F",
-  "publishedAt": 1796345833468
+  "title": "Musicfy v1.0.54 Available",
+  "message": "Musicfy v1.0.54: Crystal-Clear Floating Lyrics Focus Mode (Zero Shade Glitches).",
+  "releaseNotes": "• Crystal-Clear Floating Lyrics: Separated the lyrics backdrop layer so fading out the dark window leaves zero square shadows, edge bands, or row-ripple artifacts.\n• Clean Phrase Typography: Removed drop-shadow boxes and hardware fading-edge save layers for crisp lyrics over any artwork.\n• Seamless In-App Updates: Official musicfyapp.live primary domain with automatic Render backup.",
+  "apkSize": 7962019,
+  "sha256": "327E179669E647FC9F7819248B3F444D2EF29DA0937577EB04C1E8C7456C2C82",
+  "publishedAt": 1796346545682
 }
