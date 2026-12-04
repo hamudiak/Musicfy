@@ -1292,6 +1292,8 @@ const STREAM_VARIANT_KEYWORDS = [
   'mashup', 'acoustic', 'live', 'instrumental'
 ];
 
+let ytDatacenterBlockedUntil = 0;
+
 async function fetchYouTubeAudioViaInnertube(videoId) {
   try {
     const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
@@ -1312,11 +1314,13 @@ async function fetchYouTubeAudioViaInnertube(videoId) {
           }
         }
       }),
-      signal: AbortSignal.timeout(5000)
+      signal: AbortSignal.timeout(3500)
     });
     if (!r.ok) return null;
     const j = await r.json();
-    if (j.playabilityStatus?.status !== 'OK') return null;
+    const pStatus = j.playabilityStatus?.status;
+    if (pStatus === 'LOGIN_REQUIRED') return { blocked: true };
+    if (pStatus !== 'OK') return null;
     const adaptive = j.streamingData?.adaptiveFormats || [];
     const audioFormats = adaptive.filter(f => f.mimeType && f.mimeType.startsWith('audio/') && f.url);
     if (!audioFormats.length) return null;
@@ -1459,130 +1463,140 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
   } catch (scErr) {}
 
   // 2. Tier 2: YouTube Full Audio via Fast Innertube IOS Client (+ capped 3.5s ytdl-core backup)
-  try {
-    const queries = [];
-    if (effectiveTitle && cleanArtist) {
-      queries.push(`${effectiveTitle} ${cleanArtist}`.trim());
-      queries.push(`${effectiveTitle} ${cleanArtist} audio`.trim());
-    }
-    if (effectiveTitle) {
-      queries.push(effectiveTitle.trim());
-    }
+  if (Date.now() >= ytDatacenterBlockedUntil) {
+    try {
+      const queries = [];
+      if (effectiveTitle && cleanArtist) {
+        queries.push(`${effectiveTitle} ${cleanArtist}`.trim());
+        queries.push(`${effectiveTitle} ${cleanArtist} audio`.trim());
+      }
+      if (effectiveTitle) {
+        queries.push(effectiveTitle.trim());
+      }
 
-    const candidates = [];
-    const seenVids = new Set();
+      const candidates = [];
+      const seenVids = new Set();
 
-    for (const q of queries.slice(0, 2)) {
-      const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
-      const sRes = await fetch(searchUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Accept-Language': 'en-US,en;q=0.9'
-        },
-        signal: AbortSignal.timeout(3500)
-      });
-      if (!sRes.ok) continue;
-      const html = await sRes.text();
-      const m = html.match(/var ytInitialData = ({[\s\S]*?});<\/script>/);
-      if (!m) continue;
+      for (const q of queries.slice(0, 2)) {
+        const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+        const sRes = await fetch(searchUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept-Language': 'en-US,en;q=0.9'
+          },
+          signal: AbortSignal.timeout(3500)
+        });
+        if (!sRes.ok) continue;
+        const html = await sRes.text();
+        const m = html.match(/var ytInitialData = ({[\s\S]*?});<\/script>/);
+        if (!m) continue;
 
-      const data = JSON.parse(m[1]);
-      const contents = data.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents?.[0]?.itemSectionRenderer?.contents || [];
-      for (const c of contents) {
-        const vr = c.videoRenderer;
-        if (!vr || !vr.videoId || !vr.lengthText?.simpleText) continue;
-        if (seenVids.has(vr.videoId)) continue;
-        seenVids.add(vr.videoId);
+        const data = JSON.parse(m[1]);
+        const contents = data.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents?.[0]?.itemSectionRenderer?.contents || [];
+        for (const c of contents) {
+          const vr = c.videoRenderer;
+          if (!vr || !vr.videoId || !vr.lengthText?.simpleText) continue;
+          if (seenVids.has(vr.videoId)) continue;
+          seenVids.add(vr.videoId);
 
-        const durParts = vr.lengthText.simpleText.split(':').map(Number);
-        let sec = 0;
-        if (durParts.length === 2) sec = durParts[0] * 60 + durParts[1];
-        else if (durParts.length === 3) sec = durParts[0] * 3600 + durParts[1] * 60 + durParts[2];
+          const durParts = vr.lengthText.simpleText.split(':').map(Number);
+          let sec = 0;
+          if (durParts.length === 2) sec = durParts[0] * 60 + durParts[1];
+          else if (durParts.length === 3) sec = durParts[0] * 3600 + durParts[1] * 60 + durParts[2];
 
-        const minSec = (targetSec > 0 && targetSec < 50) ? 25 : 45;
-        if (sec < minSec || sec > 900) continue;
+          const minSec = (targetSec > 0 && targetSec < 50) ? 25 : 45;
+          if (sec < minSec || sec > 900) continue;
 
-        const vTitle = vr.title?.runs?.[0]?.text || '';
-        const vLower = vTitle.toLowerCase();
-        if (vLower.includes('1 hour') || vLower.includes('10 hour') || vLower.includes('reaction') || vLower.includes('tutorial') || vLower.includes('type beat')) {
-          continue;
-        }
-
-        let score = 0;
-        if (titleWords.length > 0) {
-          const hits = titleWords.filter(w => vLower.includes(w)).length;
-          const ratio = hits / titleWords.length;
-          if (ratio < 0.5 && !vLower.includes((cleanTitle || effectiveTitle).toLowerCase())) continue;
-          score += Math.round(ratio * 40);
-        }
-        if (cleanArtist && vLower.includes(cleanArtist.toLowerCase())) {
-          score += 15;
-        }
-        for (const v of requestedVariants) {
-          if (vLower.includes(v)) score += 30;
-          else score -= 10;
-        }
-        for (const v of ['slowed', 'sped up', 'nightcore', '8d audio', 'chopped']) {
-          if (!requestedVariants.includes(v) && vLower.includes(v)) {
-            score -= 35;
+          const vTitle = vr.title?.runs?.[0]?.text || '';
+          const vLower = vTitle.toLowerCase();
+          if (vLower.includes('1 hour') || vLower.includes('10 hour') || vLower.includes('reaction') || vLower.includes('tutorial') || vLower.includes('type beat')) {
+            continue;
           }
+
+          let score = 0;
+          if (titleWords.length > 0) {
+            const hits = titleWords.filter(w => vLower.includes(w)).length;
+            const ratio = hits / titleWords.length;
+            if (ratio < 0.5 && !vLower.includes((cleanTitle || effectiveTitle).toLowerCase())) continue;
+            score += Math.round(ratio * 40);
+          }
+          if (cleanArtist && vLower.includes(cleanArtist.toLowerCase())) {
+            score += 15;
+          }
+          for (const v of requestedVariants) {
+            if (vLower.includes(v)) score += 30;
+            else score -= 10;
+          }
+          for (const v of ['slowed', 'sped up', 'nightcore', '8d audio', 'chopped']) {
+            if (!requestedVariants.includes(v) && vLower.includes(v)) {
+              score -= 35;
+            }
+          }
+          if (targetSec > 30) {
+            const diff = Math.abs(sec - targetSec);
+            if (diff <= 10) score += 60;
+            else if (diff <= Math.max(25, Math.round(targetSec * 0.25))) score += 35;
+            else score -= Math.min(40, Math.round(diff / 5));
+          }
+
+          candidates.push({ videoId: vr.videoId, title: vTitle, sec, score });
+          if (candidates.length >= 10) break;
         }
-        if (targetSec > 30) {
-          const diff = Math.abs(sec - targetSec);
-          if (diff <= 10) score += 60;
-          else if (diff <= Math.max(25, Math.round(targetSec * 0.25))) score += 35;
-          else score -= Math.min(40, Math.round(diff / 5));
+        if (candidates.length >= 3) break;
+      }
+
+      candidates.sort((a, b) => b.score - a.score);
+
+      let dcBlocked = false;
+      for (const cand of candidates.slice(0, 2)) {
+        const iosAudio = await fetchYouTubeAudioViaInnertube(cand.videoId);
+        if (iosAudio && iosAudio.blocked) {
+          ytDatacenterBlockedUntil = Date.now() + 10 * 60 * 1000;
+          dcBlocked = true;
+          break;
         }
-
-        candidates.push({ videoId: vr.videoId, title: vTitle, sec, score });
-        if (candidates.length >= 10) break;
-      }
-      if (candidates.length >= 3) break;
-    }
-
-    candidates.sort((a, b) => b.score - a.score);
-
-    for (const cand of candidates.slice(0, 2)) {
-      const iosAudio = await fetchYouTubeAudioViaInnertube(cand.videoId);
-      if (iosAudio && iosAudio.url) {
-        return {
-          source: 'youtube',
-          title: cand.title,
-          durationSec: cand.sec,
-          protocol: 'progressive',
-          isHls: false,
-          mimeType: iosAudio.mimeType || 'audio/mp4',
-          streamUrl: iosAudio.url
-        };
-      }
-    }
-
-    // Capped backup: ytdl-core (3.5s hard cap so cloud IPs never hang 25s+)
-    const ytdl = await getYtdl();
-    if (ytdl && candidates.length > 0) {
-      const cand = candidates[0];
-      try {
-        const info = await Promise.race([
-          ytdl.getInfo(cand.videoId),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('ytdl timeout')), 3500))
-        ]);
-        const audioFormats = (info.formats || []).filter(f => !f.hasVideo && f.hasAudio && f.url);
-        if (audioFormats.length > 0) {
-          audioFormats.sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+        if (iosAudio && iosAudio.url) {
           return {
             source: 'youtube',
             title: cand.title,
             durationSec: cand.sec,
             protocol: 'progressive',
             isHls: false,
-            mimeType: 'audio/mp4',
-            streamUrl: audioFormats[0].url
+            mimeType: iosAudio.mimeType || 'audio/mp4',
+            streamUrl: iosAudio.url
           };
         }
-      } catch (_) {}
+      }
+
+      // Capped backup: ytdl-core (3.5s hard cap, skipped immediately if datacenter blocked)
+      if (!dcBlocked && candidates.length > 0) {
+        const ytdl = await getYtdl();
+        if (ytdl) {
+          const cand = candidates[0];
+          try {
+            const info = await Promise.race([
+              ytdl.getInfo(cand.videoId),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('ytdl timeout')), 3500))
+            ]);
+            const audioFormats = (info.formats || []).filter(f => !f.hasVideo && f.hasAudio && f.url);
+            if (audioFormats.length > 0) {
+              audioFormats.sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+              return {
+                source: 'youtube',
+                title: cand.title,
+                durationSec: cand.sec,
+                protocol: 'progressive',
+                isHls: false,
+                mimeType: 'audio/mp4',
+                streamUrl: audioFormats[0].url
+              };
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (ytErr) {
+      console.warn('YouTube full audio resolve error:', ytErr.message);
     }
-  } catch (ytErr) {
-    console.warn('YouTube full audio resolve error:', ytErr.message);
   }
 
   // 3. Tier 3: Relaxed SoundCloud Full-Length Fallback (works reliably from cloud datacenter IPs)
@@ -2400,7 +2414,7 @@ app.get('/api/health', async (req, res) => {
   return res.json({
     ok: true,
     service: 'musicfy',
-    version: '1.0.49',
+    version: '1.0.50',
     storage: db.getStorageMode(),
     playlistsCount: playlistsCache.size,
     uptimeSec: Math.round(process.uptime())

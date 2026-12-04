@@ -1,12 +1,12 @@
 {
-  "versionCode": 49,
-  "versionName": "1.0.49",
+  "versionCode": 50,
+  "versionName": "1.0.50",
   "apkUrl": "/Musicfy.apk",
   "directDownloadUrl": "https://musicfy-live.onrender.com/Musicfy.apk",
-  "title": "Musicfy v1.0.49 Available",
-  "message": "Musicfy v1.0.49: Direct Render + Supabase Hosting & Universal Playback (Montagem Zora & All Libraries).",
-  "releaseNotes": "• Direct Render + Supabase Hosting: Connected directly to live PostgreSQL playlists & auto-updating APK endpoint (https://musicfy-live.onrender.com/Musicfy.apk).\n• Universal Playback Fixed: Tracks across Spotify, Apple Music, TIDAL, Deezer, and SoundCloud (including Montagem Zora and Slowed/Sped Up variants) play reliably with zero datacenter hangs.\n• Direct On-Device Audio Resolution: Resolves full YouTube Innertube IOS audio directly on-device with zero dependency on external proxies.",
-  "apkSize": 7869713,
-  "sha256": "05CCC4D197181E3F6296CF245EBEFBC8C55616B9113EACEFB60C02EE428F34FC",
-  "publishedAt": 1796339030000
+  "title": "Musicfy v1.0.50 Available",
+  "message": "Musicfy v1.0.50: Ultra-Low-Latency (<1s) On-Device Playback & Instant Queue Lookahead.",
+  "releaseNotes": "• Sub-Second Track Start: Parallel SoundCloud + YouTube Innertube IOS audio race resolves tracks directly on-device (~400-800ms), bypassing Render datacenter proxy latency.\n• Zero-Lag Taps & Lookahead: Rapidly switching tracks cancels stale loads cleanly, and Next tracks pre-resolve in the background.\n• Faster Auto-Update Discovery: Reduced update check cooldown from 5 minutes to 1 minute and added datacenter circuit breaker on Render.",
+  "apkSize": 7872233,
+  "sha256": "8F3E5D08A73060B0FC36B9F287F1B8861326FEDD8A60AA27509E09600081E94F",
+  "publishedAt": 1796343400000
 }
