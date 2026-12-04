@@ -2414,7 +2414,7 @@ app.get('/api/health', async (req, res) => {
   return res.json({
     ok: true,
     service: 'musicfy',
-    version: '1.0.52',
+    version: '1.0.53',
     storage: db.getStorageMode(),
     playlistsCount: playlistsCache.size,
     uptimeSec: Math.round(process.uptime())

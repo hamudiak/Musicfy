@@ -1,12 +1,12 @@
 {
-  "versionCode": 52,
-  "versionName": "1.0.52",
+  "versionCode": 53,
+  "versionName": "1.0.53",
   "apkUrl": "/Musicfy.apk",
-  "directDownloadUrl": "https://musicfy-live.onrender.com/Musicfy.apk",
-  "title": "Musicfy v1.0.52 Available",
-  "message": "Musicfy v1.0.52: Cinematic Auto-Fading Live Lyrics Focus Mode.",
-  "releaseNotes": "• Auto-Fading Lyrics Window: Leave Live lyrics untouched for 2 seconds and the dark window and controls smoothly fade away.\n• Smooth Phrase Focus: Highlights the active centered phrase while softly fading the previous line above and upcoming phrase below in fluid motion.\n• Instant Control Wake: Touch or manually scroll lyrics at any time to restore the window and sync controls immediately.",
-  "apkSize": 7961425,
-  "sha256": "1A7252572BED4ECDBF7C06F1019B01502FF34523B79A000330DBD6CB5ED47D7C",
-  "publishedAt": 1796345106958
+  "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
+  "title": "Musicfy v1.0.53 Available",
+  "message": "Musicfy v1.0.53: Official musicfyapp.live domain, fixed in-app updater, and auto-fading cinematic lyrics.",
+  "releaseNotes": "• Official Custom Domain: Switched primary backend & updater domain to https://musicfyapp.live (with Render automatic fallback).\n• Fixed In-App Updater: Resolved the v1.0.51 .apk.tmp signature check issue causing \"Unable to download update\" and added backup host fallback.\n• Cinematic Live Lyrics: Leave lyrics untouched for 2s to smoothly fade out the dark window and focus on the active phrase.\n• Note for v1.0.51 Users: If v1.0.51 hits its old download bug, install once from https://musicfyapp.live/Musicfy.apk — all future in-app updates work automatically.",
+  "apkSize": 7961912,
+  "sha256": "0B4EBB571A15FAD670B8ED5BAFD54480F78CC635CE5870550E3AD8D88CD36F7F",
+  "publishedAt": 1796345833468
 }
