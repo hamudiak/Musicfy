@@ -1,0 +1,103 @@
+name: Publish APK Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'public/version.json'
+      - 'public/musicfy.apk'
+      - '.github/workflows/release.yml'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: musicfy-github-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Create or Update GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare release metadata and APK assets
+        id: meta
+        run: |
+          if [ ! -f public/version.json ] || [ ! -f public/musicfy.apk ]; then
+            echo "Missing public/version.json or public/musicfy.apk"
+            exit 1
+          fi
+
+          VERSION=$(jq -r '.versionName' public/version.json)
+          CODE=$(jq -r '.versionCode' public/version.json)
+          SHA256=$(jq -r '.sha256 // ""' public/version.json)
+          if [ -z "$SHA256" ] || [ "$SHA256" = "null" ]; then
+            SHA256=$(sha256sum public/musicfy.apk | awk '{print toupper($1)}')
+          fi
+          SIZE=$(stat -c%s public/musicfy.apk)
+          TITLE=$(jq -r '.title // empty' public/version.json)
+          if [ -z "$TITLE" ]; then
+            TITLE="Musicfy v${VERSION}"
+          fi
+          MESSAGE=$(jq -r '.message // ""' public/version.json)
+          NOTES=$(jq -r '.releaseNotes // ""' public/version.json)
+          TAG="v${VERSION}"
+
+          mkdir -p dist
+          cp public/musicfy.apk "dist/Musicfy.apk"
+          cp public/musicfy.apk "dist/Musicfy-${TAG}.apk"
+
+          {
+            echo "## ${TITLE}"
+            if [ -n "$MESSAGE" ]; then
+              echo ""
+              echo "${MESSAGE}"
+            fi
+            if [ -n "$NOTES" ]; then
+              echo ""
+              echo "### What's New"
+              echo "${NOTES}"
+            fi
+            echo ""
+            echo "### Android APK Details"
+            echo "- **Version:** \`v${VERSION}\` (\`versionCode ${CODE}\`)"
+            echo "- **File Size:** \`${SIZE}\` bytes"
+            echo "- **SHA-256:** \`${SHA256}\`"
+            echo "- **Direct Install:** Download \`Musicfy.apk\` or \`Musicfy-${TAG}.apk\` below, or visit https://musicfyapp.live/Musicfy.apk"
+          } > dist/release_notes.md
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "title=${TITLE}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release with APK assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          TITLE="${{ steps.meta.outputs.title }}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "$TITLE" \
+              --notes-file dist/release_notes.md \
+              --latest
+            gh release upload "$TAG" \
+              "dist/Musicfy.apk" \
+              "dist/Musicfy-${TAG}.apk" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              "dist/Musicfy.apk" \
+              "dist/Musicfy-${TAG}.apk" \
+              --title "$TITLE" \
+              --notes-file dist/release_notes.md \
+              --target "$GITHUB_SHA" \
+              --latest
+          fi
