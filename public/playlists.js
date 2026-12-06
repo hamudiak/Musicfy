@@ -586,6 +586,7 @@ function bindPlaylistDetail(pl) {
               svg.setAttribute('stroke', isFav ? '#1ed760' : 'currentColor');
             }
             showNotification(isFav ? `❤️ Added "${t.title}" to Favorites` : `Removed "${t.title}" from Favorites`);
+            updateLikePlaylistButtonState(pl);
           }
         });
       });
@@ -699,6 +700,21 @@ function bindPlaylistDetail(pl) {
       });
     }
   }
+  updateLikePlaylistButtonState(pl);
+}
+
+function updateLikePlaylistButtonState(pl) {
+  const likeBtn = document.getElementById('btnLikePlaylist');
+  if (!likeBtn) return;
+  const tracks = Array.isArray(pl?.tracks) ? pl.tracks : [];
+  const allLiked = tracks.length > 0 && typeof isFavorite === 'function' && tracks.every(t => isFavorite(t.id));
+  likeBtn.classList.toggle('active', allLiked);
+  const svg = likeBtn.querySelector('svg');
+  if (svg) {
+    svg.setAttribute('fill', allLiked ? '#00e5ff' : 'none');
+    svg.setAttribute('stroke', allLiked ? '#00e5ff' : 'currentColor');
+  }
+  likeBtn.title = allLiked ? 'Unlike Playlist Tracks' : 'Like Playlist (Save All to Favorites & Offline)';
 }
 
 function renderPlaylistTrackRow(track, idx, playlistId, isOwner, totalCount = 1) {
@@ -1157,7 +1173,54 @@ function setupPlaylistsEventListeners() {
         }
       });
       downloadBtn.classList.add('active');
+      updateLikePlaylistButtonState(pl);
       showNotification(added > 0 ? `💾 Saved ${added} tracks for offline playback` : 'All tracks already saved offline');
+    });
+  }
+
+  // Playlist Detail — Like Playlist button (Likes all tracks, syncs Favorites, & saves offline)
+  const likePlaylistBtn = document.getElementById('btnLikePlaylist');
+  if (likePlaylistBtn) {
+    likePlaylistBtn.addEventListener('click', async () => {
+      const pl = _currentDetailPlaylist;
+      if (!pl || !pl.tracks || pl.tracks.length === 0) {
+        showNotification('No tracks in this playlist');
+        return;
+      }
+      const tracks = pl.tracks;
+      const allLiked = typeof isFavorite === 'function' && tracks.every(t => isFavorite(t.id));
+      if (allLiked) {
+        for (const t of tracks) {
+          if (typeof removeFromFavorite === 'function') {
+            await removeFromFavorite(t.id);
+          } else if (typeof toggleFavorite === 'function' && isFavorite(t.id)) {
+            toggleFavorite(t);
+          }
+        }
+        bindPlaylistDetail(pl);
+        showNotification(`Removed ${tracks.length} playlist tracks from Favorites`);
+      } else {
+        for (const t of tracks) {
+          if (typeof isFavorite === 'function' && !isFavorite(t.id)) {
+            if (typeof toggleFavorite === 'function') toggleFavorite(t);
+          }
+        }
+        bindPlaylistDetail(pl);
+        showNotification(`❤️ Liked all ${tracks.length} tracks & saving for offline play...`);
+        if (typeof OfflineStore !== 'undefined' && typeof OfflineStore.saveTrack === 'function') {
+          let saved = 0;
+          for (const t of tracks) {
+            try {
+              await OfflineStore.saveTrack(t);
+              saved++;
+            } catch (_) {}
+          }
+          if (typeof checkFavoritesOfflineStatus === 'function') checkFavoritesOfflineStatus();
+          if (saved > 0) {
+            showNotification(`💾 Saved ${saved} liked tracks for offline playback`);
+          }
+        }
+      }
     });
   }
 

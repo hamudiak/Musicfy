@@ -1,4 +1,4 @@
-# Musicfy — Free Cloud Database & Vercel-Alternative Hosting Guide
+# Musicfy — Free Cloud Database & Hosting Guide
 
 Your free cloud PostgreSQL database on **Supabase** is already provisioned, secured with Row-Level Security (RLS), and seeded with all existing playlists!
 
@@ -20,12 +20,12 @@ Your free cloud PostgreSQL database on **Supabase** is already provisioned, secu
 ---
 
 ## Architecture Overview
-- **Web + API Hosting (Vercel Alternative):** [Render.com](https://render.com) Free Web Service (using [`render.yaml`](render.yaml)) or [Koyeb](https://www.koyeb.com) / [Fly.io](https://fly.io) / Railway (using [`Dockerfile`](Dockerfile)).
+- **Web + API Hosting:** [Render.com](https://render.com) Free Web Service (using [`render.yaml`](render.yaml)) or [Koyeb](https://www.koyeb.com) / [Fly.io](https://fly.io) / Railway (using [`Dockerfile`](Dockerfile)).
 - **Database Driver (`services/db.js`):** Automatically connects via `DATABASE_URL` (`pg.Pool` Postgres mode) or `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` (`supabase-rest` mode), or falls back to local `playlists.json` when running offline.
 
 ---
 
-## Deploy Musicfy on Render.com (Free Vercel Alternative — 2 Minutes)
+## Deploy Musicfy on Render.com (2 Minutes)
 1. Open your Supabase connection string:
    - Go to **https://supabase.com/dashboard/project/qnrfthreafdimtvmtfme**
    - Click **Connect** (top bar) → **Connection String** → **Session pooler** (IPv4 compatible).
@@ -47,8 +47,8 @@ Your free cloud PostgreSQL database on **Supabase** is already provisioned, secu
 ## Connect Your Custom Domain (`musicfyapp.live`)
 1. In Render → your `musicfy-live` service → **Settings** → **Custom Domains** → **Add Custom Domain**.
 2. Add `musicfyapp.live` (and `www.musicfyapp.live`).
-3. Update the DNS records at your domain registrar to point to Render (replacing Vercel's old records).
-4. Render automatically provisions a free Let's Encrypt SSL certificate. Both the website and Android app (`v1.0.48`) will immediately connect to Render with zero downtime.
+3. Update the DNS records at your domain registrar to point to Render.
+4. Render automatically provisions a free Let's Encrypt SSL certificate. Both the website and Android app immediately connect to Render with zero downtime.
 
 ---
 

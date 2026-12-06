@@ -1,12 +1,12 @@
 {
-  "versionCode": 54,
-  "versionName": "1.0.54",
+  "versionCode": 55,
+  "versionName": "1.0.55",
   "apkUrl": "/Musicfy.apk",
   "directDownloadUrl": "https://musicfyapp.live/Musicfy.apk",
-  "title": "Musicfy v1.0.54 Available",
-  "message": "Musicfy v1.0.54: Crystal-Clear Floating Lyrics Focus Mode (Zero Shade Glitches).",
-  "releaseNotes": "• Crystal-Clear Floating Lyrics: Separated the lyrics backdrop layer so fading out the dark window leaves zero square shadows, edge bands, or row-ripple artifacts.\n• Clean Phrase Typography: Removed drop-shadow boxes and hardware fading-edge save layers for crisp lyrics over any artwork.\n• Seamless In-App Updates: Official musicfyapp.live primary domain with automatic Render backup.",
-  "apkSize": 7962019,
-  "sha256": "327E179669E647FC9F7819248B3F444D2EF29DA0937577EB04C1E8C7456C2C82",
-  "publishedAt": 1796346545682
+  "title": "Musicfy v1.0.55 Available",
+  "message": "Musicfy v1.0.55: Verified Playable Streaming (Web/APK Parity), Playlist Like & Offline Sync, and Exact Mini-Player Seeker.",
+  "releaseNotes": "• Verified Playable Streams (Web & APK Parity): Probes audio URLs for HTTP 200/206 before playback so broken 403 streams never stall tracks like Avicii - Waiting For Love, with automatic musicfyapp.live backend fallback and 8s buffering watchdog.\n• Instant Mid-Song Track Switching: Cleanly stops the previous song and cancels stale requests before loading the next track.\n• Playlist Likes & Like All Button: Fixed the playlist row heart double-toggle bug and added a 'Like All' button next to Save Offline that likes every track in the playlist and auto-saves them to Liked for offline play.\n• Exact Mini-Player Seeker Sync: Fixed playlist mini-player progress bar scale (0-1000) so it matches the exact song timestamp and seek position.",
+  "apkSize": 7966726,
+  "sha256": "89DE3666448A133D5FC5786EB5FE7121129F6F6B6AB7A9AF502B6910DB5BD12C",
+  "publishedAt": 1796594537438
 }

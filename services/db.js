@@ -135,7 +135,7 @@ function readSeedFileList(seedFilePath) {
 }
 
 function writeJsonFileFallback(playlistsCache, targetFilePath) {
-  if (getStorageMode() !== 'json-file' || process.env.VERCEL) return;
+  if (getStorageMode() !== 'json-file') return;
   try {
     const dest = targetFilePath || path.join(__dirname, '..', 'playlists.json');
     const list = Array.from(playlistsCache.values());

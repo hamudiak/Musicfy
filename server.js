@@ -5,7 +5,7 @@ const { Readable } = require('stream');
 const sc = require('soundcloud-scraper');
 const m3u8 = require('m3u8stream');
 const app = express();
-const BASE_DIR = process.env.VERCEL ? process.cwd() : __dirname;
+const BASE_DIR = __dirname;
 const PORT = process.env.PORT || 3000;
 
 // Global process guards to keep server resilient against client aborts & stream errors
@@ -32,40 +32,8 @@ async function getSoundCloudClientId(force = false) {
   }
 }
 
-// URL normalization middleware for Vercel Serverless environment
+// Route normalization middleware
 app.use((req, res, next) => {
-  if (req.url.startsWith('/index.js')) {
-    const rawUrl = req.headers['x-matched-path'] || req.headers['x-forwarded-uri'] || '';
-    if (rawUrl && rawUrl !== '/index.js') {
-      const qIdx = req.url.indexOf('?');
-      req.url = rawUrl + (qIdx !== -1 ? req.url.slice(qIdx) : '');
-    } else {
-      const qIdx = req.url.indexOf('?');
-      const query = qIdx !== -1 ? req.url.slice(qIdx) : '';
-      if (req.query.q || req.url.includes('q=')) {
-        req.url = '/api/search' + query;
-      } else if (req.url.includes('media_url') || req.url.includes('sc_')) {
-        req.url = '/api/sc-stream' + query;
-      } else if (req.url.includes('tidal')) {
-        req.url = '/api/tidal-stream' + query;
-      } else if (req.url.includes('deezer')) {
-        req.url = '/api/deezer-stream' + query;
-      } else if (req.url.includes('apple-stream') || req.url.includes('apple_stream')) {
-        req.url = '/api/apple-stream' + query;
-      } else if (req.url.includes('spotify-stream') || req.url.includes('spotify_stream')) {
-        req.url = '/api/spotify-stream' + query;
-      } else if (req.url.includes('download-apk') || req.url.includes('/apk')) {
-        req.url = '/api/download-apk' + query;
-      } else if (req.url.includes('app-version')) {
-        req.url = '/api/app-version' + query;
-      } else if (req.url.includes('stream-proxy')) {
-        req.url = '/api/stream-proxy' + query;
-      } else if (req.url.includes('health')) {
-        req.url = '/api/health' + query;
-      }
-    }
-  }
-
   // If path arrives without /api prefix
   if (!req.url.startsWith('/api/') && (
     req.url.startsWith('/search') ||
@@ -1340,6 +1308,39 @@ async function fetchYouTubeAudioViaInnertube(videoId) {
   }
 }
 
+// Lightweight HTTP playability check so dead 403/404 streams are never cached or sent to Web/APK
+async function probeStreamUrlPlayable(url) {
+  if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false;
+  try {
+    const r = await fetch(url, {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Range': 'bytes=0-1023'
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(2500)
+    });
+    if (!r.ok || r.status < 200 || r.status > 206) {
+      try { await r.body?.cancel(); } catch (_) {}
+      return false;
+    }
+    const ct = (r.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/html') || ct.includes('application/json')) {
+      try { await r.body?.cancel(); } catch (_) {}
+      return false;
+    }
+    if (url.includes('.m3u8') || url.includes('/hls') || ct.includes('mpegurl')) {
+      const txt = await r.text();
+      return txt.includes('#EXTM3U');
+    }
+    try { await r.body?.cancel(); } catch (_) {}
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 // High-Fidelity 1:1 Full-Length Studio Audio Resolver (SoundCloud Full Masters + Fast YouTube Innertube IOS + YTDL Fallback)
 async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, cleanArtistOrDur, maybeDur) {
   let rawTitle, cleanTitle, cleanArtist, targetDurationMs;
@@ -1441,7 +1442,7 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
           });
           if (mRes.ok) {
             const mData = await mRes.json();
-            if (mData.url && !mData.url.includes('/cbcs/') && !mData.url.includes('/cenc/') && !mData.url.includes('/preview/')) {
+            if (mData.url && !mData.url.includes('/cbcs/') && !mData.url.includes('/cenc/') && !mData.url.includes('/preview/') && await probeStreamUrlPlayable(mData.url)) {
               return {
                 source: 'soundcloud',
                 title: best.title,
@@ -1555,7 +1556,7 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
           dcBlocked = true;
           break;
         }
-        if (iosAudio && iosAudio.url) {
+        if (iosAudio && iosAudio.url && await probeStreamUrlPlayable(iosAudio.url)) {
           return {
             source: 'youtube',
             title: cand.title,
@@ -1608,7 +1609,7 @@ async function resolveFullLengthAudio(rawTitleOrClean, cleanTitleOrArtist, clean
         });
         if (mRes.ok) {
           const mData = await mRes.json();
-          if (mData.url && !mData.url.includes('/cbcs/') && !mData.url.includes('/cenc/') && !mData.url.includes('/preview/')) {
+          if (mData.url && !mData.url.includes('/cbcs/') && !mData.url.includes('/cenc/') && !mData.url.includes('/preview/') && await probeStreamUrlPlayable(mData.url)) {
             return {
               source: 'soundcloud',
               title: best.title,
@@ -2398,9 +2399,7 @@ app.get('/api/artist', async (req, res) => {
 // 4. Persistent Playlists Management API (PostgreSQL / Supabase / JSON Fallback)
 // ==========================================
 const db = require('./services/db');
-const PLAYLISTS_FILE = process.env.VERCEL
-  ? path.join('/tmp', 'playlists.json')
-  : path.join(BASE_DIR, 'playlists.json');
+const PLAYLISTS_FILE = path.join(BASE_DIR, 'playlists.json');
 
 const playlistsCache = new Map();
 
@@ -2414,7 +2413,7 @@ app.get('/api/health', async (req, res) => {
   return res.json({
     ok: true,
     service: 'musicfy',
-    version: '1.0.54',
+    version: '1.0.55',
     storage: db.getStorageMode(),
     playlistsCount: playlistsCache.size,
     uptimeSec: Math.round(process.uptime())
@@ -3282,7 +3281,7 @@ app.get(['/musicfy.apk', '/Musicfy.apk', '/api/musicfy.apk', '/api/Musicfy.apk',
   return res.redirect(302, 'https://musicfyapp.live/musicfy.apk');
 });
 
-if (!process.env.VERCEL && !process.env.MUSICFY_NO_LISTEN) {
+if (!process.env.MUSICFY_NO_LISTEN) {
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, () => {
     console.log('\n  Musicfy running at http://localhost:' + PORT + '\n');
